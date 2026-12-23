@@ -20,7 +20,7 @@
                         </h5>
                     </div>
                     <div class="card-body">
-                        <form th:action="@{/admin/system-config/save}" method="post">
+                        <form th:action="@{/ops/system-config/save}" method="post">
                             <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                             
                             <div class="mb-4">

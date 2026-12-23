@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
-@RequestMapping("/admin")
+@RequestMapping({"/ops", "/admin"}) // 与总控台一致：优先 /ops，避免远端拦 /admin
 public class SystemConfigController {
 
     @Autowired
@@ -34,7 +34,7 @@ public class SystemConfigController {
     @GetMapping("/system-config")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public String systemConfigPage() {
-        return "redirect:/admin/console#competition-rule-defaults";
+        return "redirect:/ops/console#competition-rule-defaults";
     }
 
     @PostMapping("/system-config/save")
@@ -47,11 +47,11 @@ public class SystemConfigController {
         try {
             if (defaultCenterLineLimit == null || defaultCenterLineLimit < 0 || defaultCenterLineLimit > 16) {
                 redirectAttributes.addFlashAttribute("error", "不允许磕中线壶的数量必须在0-16之间");
-                return "redirect:/admin/console#competition-rule-defaults";
+                return "redirect:/ops/console#competition-rule-defaults";
             }
             if (defaultDeadStoneLimit == null || defaultDeadStoneLimit < 0 || defaultDeadStoneLimit > 16) {
                 redirectAttributes.addFlashAttribute("error", "不允许打成死壶的数量必须在0-16之间");
-                return "redirect:/admin/console#competition-rule-defaults";
+                return "redirect:/ops/console#competition-rule-defaults";
             }
 
             systemConfigService.setConfigValue("competition_rule_default_center_line_limit",
@@ -69,6 +69,6 @@ public class SystemConfigController {
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("error", "设置失败：" + (e.getMessage() == null ? "未知错误" : e.getMessage()));
         }
-        return "redirect:/admin/console#competition-rule-defaults";
+        return "redirect:/ops/console#competition-rule-defaults";
     }
 }

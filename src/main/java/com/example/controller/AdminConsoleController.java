@@ -29,7 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 
 @Controller
-@RequestMapping("/admin")
+@RequestMapping({"/ops", "/admin"}) // /ops：远端 HTTPS 网关常拦 /admin；/admin 保留本地兼容
 @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('ADMIN')")
 public class AdminConsoleController {
 

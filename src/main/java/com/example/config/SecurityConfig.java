@@ -108,6 +108,8 @@ public class SecurityConfig {
                 .requestMatchers("/user/manage/**").hasAnyRole("SUPER_ADMIN", "ADMIN")
                 .requestMatchers("/user/registration-bans").hasAnyRole("SUPER_ADMIN", "ADMIN")
                 .requestMatchers("/user/registration-ban/**").hasAnyRole("SUPER_ADMIN", "ADMIN")
+                // 总控台：对外用 /ops（远端 HTTPS 常拦 /admin）；/admin 仅本地/HTTP 兼容
+                .requestMatchers("/ops/**", "/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN")
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form

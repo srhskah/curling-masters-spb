@@ -271,7 +271,7 @@
         <p class="text-muted small mb-3">
             设置后，有权限编辑赛事详情的用户在选择「自定义」赛制规则且未单独填写时，将采用此处默认值。
         </p>
-        <form th:action="@{/admin/system-config/save}" method="post" class="row g-3">
+        <form th:action="@{/ops/system-config/save}" method="post" class="row g-3">
             <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
             <div class="col-md-6">
                 <label for="defaultCenterLineLimit" class="form-label">
@@ -427,7 +427,7 @@
             if (csrfToken) headers[csrfHeader] = csrfToken;
             const xsrf = document.cookie.split(';').map(s => s.trim()).find(s => s.startsWith('XSRF-TOKEN='));
             if (xsrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf.substring('XSRF-TOKEN='.length));
-            const res = await fetch('/admin/console/ranking-priority/save', {
+            const res = await fetch('/ops/console/ranking-priority/save', {
                 method: 'POST',
                 headers,
                 body: JSON.stringify({ orderedCriterionCodes, enabledSeriesIds })
@@ -485,7 +485,7 @@
                 if (csrfToken) headers[csrfHeader] = csrfToken;
                 const xsrf = document.cookie.split(';').map(s => s.trim()).find(s => s.startsWith('XSRF-TOKEN='));
                 if (xsrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf.substring('XSRF-TOKEN='.length));
-                const res = await fetch('/admin/console/level-group-draw/save', {
+                const res = await fetch('/ops/console/level-group-draw/save', {
                     method: 'POST',
                     headers,
                     body: JSON.stringify({ levels })
@@ -538,7 +538,7 @@
         saveMailBtn.addEventListener('click', async () => {
             saveMailBtn.disabled = true;
             try {
-                const res = await fetch('/admin/console/mail/save', {
+                const res = await fetch('/ops/console/mail/save', {
                     method: 'POST',
                     headers: csrfHeaders(),
                     body: JSON.stringify(collectMailBody())
@@ -564,7 +564,7 @@
             testMailBtn.disabled = true;
             try {
                 // 先保存当前表单再测，避免测到旧绑定
-                const saveRes = await fetch('/admin/console/mail/save', {
+                const saveRes = await fetch('/ops/console/mail/save', {
                     method: 'POST',
                     headers: csrfHeaders(),
                     body: JSON.stringify(collectMailBody())
@@ -574,7 +574,7 @@
                     showMailAlert(false, saveData.message || '保存失败，未发送测试邮件');
                     return;
                 }
-                const res = await fetch('/admin/console/mail/test', {
+                const res = await fetch('/ops/console/mail/test', {
                     method: 'POST',
                     headers: csrfHeaders(),
                     body: JSON.stringify({ to })
@@ -594,7 +594,7 @@
             if (!confirm('确定清除总控台邮件绑定，回退到环境变量默认配置？')) return;
             clearMailBtn.disabled = true;
             try {
-                const res = await fetch('/admin/console/mail/clear', {
+                const res = await fetch('/ops/console/mail/clear', {
                     method: 'POST',
                     headers: csrfHeaders(),
                     body: '{}'
