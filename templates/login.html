@@ -40,7 +40,12 @@
 
             <div class="text-center mt-3">
                 <p><span data-i18n-key="page.login.noAccount">还没有账号？</span><a href="/user/register" data-i18n-key="page.login.registerNow">立即注册</a></p>
-                <p class="mt-2"><a href="/user/forgot-password" data-i18n-key="page.login.forgotPassword">忘记密码？</a></p>
+                <p class="mt-2 mb-1 text-muted small" data-i18n-key="page.login.forgotPassword">忘记密码？可选择：</p>
+                <p class="mb-0 small">
+                    <a th:href="@{/user/forgot-password(method='admin')}" data-i18n-key="page.login.resetByAdmin">请求管理员重置</a>
+                    <span class="text-muted mx-1" aria-hidden="true">·</span>
+                    <a th:href="@{/user/forgot-password(method='email')}" data-i18n-key="page.login.resetByEmail">通过邮件重置</a>
+                </p>
             </div>
         </div>
     </div>

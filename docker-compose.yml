@@ -48,6 +48,17 @@ services:
       # 2c4g：堆 768m；生产请再加 SPRING_PROFILES_ACTIVE=prod
       - JAVA_OPTS=-Xms256m -Xmx768m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:+UseContainerSupport -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError
       - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-}
+      # 邮件重置密码（密码缺省为空 → 降级站内通知）
+      - APP_MAIL_ENABLED=${APP_MAIL_ENABLED:-true}
+      - MAIL_HOST=${MAIL_HOST:-curling-masters.cloud-ip.cc}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_USER=${MAIL_USER:-noreply@curling-masters.cloud-ip.cc}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+      - MAIL_STARTTLS=${MAIL_STARTTLS:-true}
+      - MAIL_STARTTLS_REQUIRED=${MAIL_STARTTLS_REQUIRED:-false}
+      - MAIL_FROM=${MAIL_FROM:-noreply@curling-masters.cloud-ip.cc}
+      - MAIL_RESET_TTL=${MAIL_RESET_TTL:-30}
+      - APP_PUBLIC_BASE_URL=${APP_PUBLIC_BASE_URL:-}
     # 不覆盖 ENTRYPOINT，让 Dockerfile 使用 JAVA_OPTS
     depends_on:
       mysql:

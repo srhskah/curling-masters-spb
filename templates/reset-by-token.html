@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('重置密码')}">
+</head>
+<body th:classappend="${ipBgClass}">
+    <div th:replace="~{fragments :: navbar-login}"></div>
+
+    <main id="main-content" tabindex="-1">
+    <div class="container mt-4">
+        <div class="login-container reset-container">
+            <h1 class="h2 text-center mb-4" data-i18n-key="page.resetByToken.title">设置新密码</h1>
+
+            <div th:replace="~{fragments :: error-alert}"></div>
+            <div th:replace="~{fragments :: success-alert}"></div>
+
+            <div class="alert alert-info" role="status">
+                <p class="mb-0">请设置新密码（至少 6 位）。链接
+                    <span th:if="${ttlMinutes != null}" th:text="${ttlMinutes}">30</span>
+                    <span th:unless="${ttlMinutes != null}">30</span>
+                    分钟内有效，且仅可使用一次。</p>
+            </div>
+
+            <form th:action="@{/user/reset-by-token}" method="post" id="resetByTokenForm">
+                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <input type="hidden" name="token" th:value="${token}"/>
+                <div class="mb-3">
+                    <label for="newPassword" class="form-label" data-i18n-key="page.changePassword.newPassword">新密码</label>
+                    <input type="password" class="form-control" id="newPassword" name="newPassword" required minlength="6"
+                           autocomplete="new-password"
+                           aria-describedby="resetByTokenHelp"
+                           th:attr="aria-invalid=${error != null ? 'true' : null}">
+                    <div class="form-text" id="resetByTokenHelp">密码至少 6 位，不能与当前密码相同</div>
+                </div>
+                <div class="mb-3">
+                    <label for="confirmPassword" class="form-label" data-i18n-key="page.changePassword.confirmPassword">确认新密码</label>
+                    <input type="password" class="form-control" id="confirmPassword" name="confirmPassword" required minlength="6"
+                           autocomplete="new-password">
+                </div>
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary" data-i18n-key="page.resetByToken.submit">确认重置</button>
+                </div>
+            </form>
+
+            <div class="text-center mt-3">
+                <p><a href="/user/login" data-i18n-key="page.forgotPassword.backToLogin">返回登录</a></p>
+            </div>
+        </div>
+    </div>
+    </main>
+
+    <div th:replace="~{fragments :: footer}"></div>
+    <th:block th:replace="~{fragments :: scripts}"></th:block>
+    <script>
+        document.getElementById('resetByTokenForm').addEventListener('submit', function (e) {
+            var np = document.getElementById('newPassword').value;
+            var cp = document.getElementById('confirmPassword').value;
+            if (np !== cp) {
+                e.preventDefault();
+                alert('两次输入的密码不一致');
+            }
+        });
+    </script>
+</body>
+</html>

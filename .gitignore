@@ -76,6 +76,7 @@ mtls-cicd/
 springboot-config-example/
 
 # Keep the canonical project README tracked
+*.md
 !README.md
 
 # Common local data and backup files

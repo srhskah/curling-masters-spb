@@ -5,6 +5,7 @@ import com.example.entity.Series;
 import com.example.entity.TournamentCompetitionConfig;
 import com.example.entity.TournamentLevel;
 import com.example.service.ITournamentLevelService;
+import com.example.service.MailSettingsService;
 import com.example.service.RankingPriorityService;
 import com.example.service.SeasonService;
 import com.example.service.SeriesService;
@@ -37,17 +38,20 @@ public class AdminConsoleController {
     private final SeasonService seasonService;
     private final SystemConfigService systemConfigService;
     private final ITournamentLevelService tournamentLevelService;
+    private final MailSettingsService mailSettingsService;
 
     public AdminConsoleController(RankingPriorityService rankingPriorityService,
                                   SeriesService seriesService,
                                   SeasonService seasonService,
                                   SystemConfigService systemConfigService,
-                                  ITournamentLevelService tournamentLevelService) {
+                                  ITournamentLevelService tournamentLevelService,
+                                  MailSettingsService mailSettingsService) {
         this.rankingPriorityService = rankingPriorityService;
         this.seriesService = seriesService;
         this.seasonService = seasonService;
         this.systemConfigService = systemConfigService;
         this.tournamentLevelService = tournamentLevelService;
+        this.mailSettingsService = mailSettingsService;
     }
 
     @GetMapping("/console")
@@ -61,7 +65,81 @@ public class AdminConsoleController {
         model.addAttribute("defaultKnockoutRequirePrevStageDone",
                 systemConfigService.getDefaultKnockoutRequirePrevStageDone());
         model.addAttribute("levelGroupDrawDefaults", buildLevelGroupDrawDefaults());
+        try {
+            model.addAttribute("mailSettings", mailSettingsService.getView());
+        } catch (Exception e) {
+            Map<String, Object> fallback = new LinkedHashMap<>();
+            fallback.put("bound", false);
+            fallback.put("enabled", true);
+            fallback.put("host", "");
+            fallback.put("port", 587);
+            fallback.put("username", "");
+            fallback.put("from", "");
+            fallback.put("starttls", true);
+            fallback.put("starttlsRequired", false);
+            fallback.put("ttlMinutes", 30);
+            fallback.put("passwordConfigured", false);
+            fallback.put("canSend", false);
+            fallback.put("source", "environment");
+            model.addAttribute("mailSettings", fallback);
+        }
         return "admin-console";
+    }
+
+    @PostMapping("/console/mail/save")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @ResponseBody
+    public Map<String, Object> saveMailSettings(@RequestBody Map<String, Object> body) {
+        try {
+            mailSettingsService.save(body);
+            Map<String, Object> ok = new LinkedHashMap<>();
+            ok.put("success", true);
+            ok.put("message", "邮件服务器已绑定；忘记密码等发信将立即使用新配置，无需改代码或重启。");
+            ok.put("mailSettings", mailSettingsService.getView());
+            return ok;
+        } catch (IllegalArgumentException e) {
+            return Map.of("success", false, "message", e.getMessage() == null ? "参数无效" : e.getMessage());
+        } catch (Exception e) {
+            String msg = e.getMessage();
+            if (msg != null && (msg.contains("system_config") || msg.contains("Unknown table")
+                    || msg.contains("doesn't exist"))) {
+                return Map.of("success", false, "message",
+                        "数据库尚未准备好 system_config，请重建应用并执行 Flyway 后再绑定");
+            }
+            return Map.of("success", false, "message", msg == null ? "保存失败" : msg);
+        }
+    }
+
+    @PostMapping("/console/mail/test")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @ResponseBody
+    public Map<String, Object> testMailSettings(@RequestBody Map<String, Object> body) {
+        try {
+            String to = body == null || body.get("to") == null ? "" : String.valueOf(body.get("to")).trim();
+            String err = mailSettingsService.sendTest(to);
+            if (err != null) {
+                return Map.of("success", false, "message", err);
+            }
+            return Map.of("success", true, "message", "测试邮件已发送，请查收 " + to);
+        } catch (Exception e) {
+            return Map.of("success", false, "message", e.getMessage() == null ? "测试失败" : e.getMessage());
+        }
+    }
+
+    @PostMapping("/console/mail/clear")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @ResponseBody
+    public Map<String, Object> clearMailSettings() {
+        try {
+            mailSettingsService.clearBinding();
+            Map<String, Object> ok = new LinkedHashMap<>();
+            ok.put("success", true);
+            ok.put("message", "已清除总控台绑定，发信将回退到环境变量 / application.properties 默认值。");
+            ok.put("mailSettings", mailSettingsService.getView());
+            return ok;
+        } catch (Exception e) {
+            return Map.of("success", false, "message", e.getMessage() == null ? "清除失败" : e.getMessage());
+        }
     }
 
     @PostMapping("/console/level-group-draw/save")

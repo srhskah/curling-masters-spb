@@ -5,6 +5,8 @@ import com.example.entity.SystemConfig;
 import com.example.mapper.SystemConfigMapper;
 import com.example.service.SystemConfigService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -14,6 +16,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, SystemConfig> implements SystemConfigService {
+
+    private static final Logger log = LoggerFactory.getLogger(SystemConfigServiceImpl.class);
     
     @Override
     public String getConfigValue(String configKey) {
@@ -22,9 +26,15 @@ public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, Sys
     
     @Override
     public String getConfigValue(String configKey, String defaultValue) {
-        SystemConfig config = getOne(new LambdaQueryWrapper<SystemConfig>()
-                .eq(SystemConfig::getConfigKey, configKey));
-        return config != null ? config.getConfigValue() : defaultValue;
+        try {
+            SystemConfig config = getOne(new LambdaQueryWrapper<SystemConfig>()
+                    .eq(SystemConfig::getConfigKey, configKey));
+            return config != null ? config.getConfigValue() : defaultValue;
+        } catch (Exception ex) {
+            // restore 未迁表 / 旧镜像：读配置失败时回退默认值，避免拖垮启动或页面
+            log.debug("getConfigValue({}) failed: {}", configKey, ex.toString());
+            return defaultValue;
+        }
     }
     
     @Override

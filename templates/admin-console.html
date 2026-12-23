@@ -10,7 +10,7 @@
 <div class="container mt-4 mb-5">
     <div class="mb-3">
         <h3 class="mb-1"><i class="bi bi-sliders2-vertical"></i> 总控台</h3>
-        <p class="text-muted mb-0 small">集中管理系统级默认策略：排名参考优先级、赛事等级小组赛平局默认、赛制规则默认值（超管）。</p>
+        <p class="text-muted mb-0 small">集中管理系统级默认策略：排名参考优先级、赛事等级小组赛平局默认、赛制规则默认值与邮件服务器（超管）。</p>
     </div>
 
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
@@ -166,6 +166,101 @@
                 </tr>
                 </tbody>
             </table>
+        </div>
+    </div>
+
+    <div class="border rounded-3 bg-white p-3 p-md-4 mb-4"
+         id="mail-server-settings"
+         th:if="${#authorization.expression('hasRole(''ROLE_SUPER_ADMIN'')')}">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+            <div>
+                <h5 class="mb-1"><i class="bi bi-envelope-at"></i> 邮件服务器</h5>
+                <p class="text-muted mb-0 small">
+                    绑定后忘记密码等发信立即生效，无需改代码或重启。
+                    未绑定时使用环境变量 / 配置文件默认值。换绑时密码留空表示保持原密码。
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="badge"
+                      th:classappend="${mailSettings != null and mailSettings.bound} ? ' bg-success' : ' bg-secondary'"
+                      th:text="${mailSettings != null and mailSettings.bound} ? '已绑定（数据库）' : '未绑定（环境变量）'">未绑定</span>
+                <span class="badge"
+                      th:classappend="${mailSettings != null and mailSettings.canSend} ? ' bg-primary' : ' bg-warning text-dark'"
+                      th:text="${mailSettings != null and mailSettings.canSend} ? '可发信' : '暂不可发信'">暂不可发信</span>
+            </div>
+        </div>
+        <div id="mailSettingsAlert" class="alert d-none" role="alert"></div>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="mailEnabled">启用邮件发送</label>
+                <select class="form-select" id="mailEnabled">
+                    <option value="true" th:selected="${mailSettings == null or mailSettings.enabled == null or mailSettings.enabled}">开启</option>
+                    <option value="false" th:selected="${mailSettings != null and mailSettings.enabled == false}">关闭</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="mailTtlMinutes">重置链接有效期（分钟）</label>
+                <input type="number" class="form-control" id="mailTtlMinutes" min="5" max="1440"
+                       th:value="${mailSettings != null and mailSettings.ttlMinutes != null ? mailSettings.ttlMinutes : 30}">
+            </div>
+            <div class="col-md-8">
+                <label class="form-label" for="mailHost">SMTP 主机</label>
+                <input type="text" class="form-control" id="mailHost" autocomplete="off"
+                       placeholder="如 smtp.example.com"
+                       th:value="${mailSettings != null ? mailSettings.host : ''}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="mailPort">端口</label>
+                <input type="number" class="form-control" id="mailPort" min="1" max="65535"
+                       th:value="${mailSettings != null and mailSettings.port != null ? mailSettings.port : 587}">
+                <div class="form-text">587=STARTTLS；465=SSL</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="mailUsername">认证账号</label>
+                <input type="text" class="form-control" id="mailUsername" autocomplete="username"
+                       th:value="${mailSettings != null ? mailSettings.username : ''}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="mailPassword">认证密码</label>
+                <input type="password" class="form-control" id="mailPassword" autocomplete="new-password"
+                       th:placeholder="${mailSettings != null and mailSettings.passwordConfigured} ? '已配置，留空则保持不变' : '首次绑定必填'">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="mailFrom">发件人 From</label>
+                <input type="text" class="form-control" id="mailFrom" autocomplete="off"
+                       th:value="${mailSettings != null ? mailSettings.from : ''}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="mailStarttls">STARTTLS</label>
+                <select class="form-select" id="mailStarttls">
+                    <option value="true" th:selected="${mailSettings == null or mailSettings.starttls == null or mailSettings.starttls}">开启</option>
+                    <option value="false" th:selected="${mailSettings != null and mailSettings.starttls == false}">关闭</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="mailStarttlsRequired">强制 STARTTLS</label>
+                <select class="form-select" id="mailStarttlsRequired">
+                    <option value="false" th:selected="${mailSettings == null or mailSettings.starttlsRequired == null or !mailSettings.starttlsRequired}">否</option>
+                    <option value="true" th:selected="${mailSettings != null and mailSettings.starttlsRequired}">是</option>
+                </select>
+            </div>
+            <div class="col-md-8">
+                <label class="form-label" for="mailTestTo">测试收件邮箱</label>
+                <input type="email" class="form-control" id="mailTestTo" autocomplete="email"
+                       placeholder="用于验证绑定是否可用">
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary" id="saveMailBtn">
+                    <i class="bi bi-save"></i> 保存绑定
+                </button>
+                <button type="button" class="btn btn-outline-primary" id="testMailBtn">
+                    <i class="bi bi-send"></i> 发送测试邮件
+                </button>
+                <button type="button" class="btn btn-outline-secondary" id="clearMailBtn"
+                        th:disabled="${mailSettings == null or !mailSettings.bound}">
+                    <i class="bi bi-arrow-counterclockwise"></i> 清除绑定（回退环境变量）
+                </button>
+            </div>
         </div>
     </div>
 
@@ -401,6 +496,116 @@
                 showLevelAlert(false, '保存失败：' + (e && e.message ? e.message : e));
             } finally {
                 levelSaveBtn.disabled = false;
+            }
+        });
+    }
+
+    const mailAlert = document.getElementById('mailSettingsAlert');
+    const saveMailBtn = document.getElementById('saveMailBtn');
+    const testMailBtn = document.getElementById('testMailBtn');
+    const clearMailBtn = document.getElementById('clearMailBtn');
+
+    function showMailAlert(ok, msg) {
+        if (!mailAlert) return;
+        mailAlert.classList.remove('d-none', 'alert-success', 'alert-danger');
+        mailAlert.classList.add(ok ? 'alert-success' : 'alert-danger');
+        mailAlert.textContent = msg;
+    }
+
+    function csrfHeaders() {
+        const headers = { 'Content-Type': 'application/json' };
+        if (csrfToken) headers[csrfHeader] = csrfToken;
+        const xsrf = document.cookie.split(';').map(s => s.trim()).find(s => s.startsWith('XSRF-TOKEN='));
+        if (xsrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf.substring('XSRF-TOKEN='.length));
+        return headers;
+    }
+
+    function collectMailBody() {
+        return {
+            enabled: document.getElementById('mailEnabled').value === 'true',
+            host: (document.getElementById('mailHost').value || '').trim(),
+            port: Number(document.getElementById('mailPort').value || 587),
+            username: (document.getElementById('mailUsername').value || '').trim(),
+            password: document.getElementById('mailPassword').value || '',
+            from: (document.getElementById('mailFrom').value || '').trim(),
+            starttls: document.getElementById('mailStarttls').value === 'true',
+            starttlsRequired: document.getElementById('mailStarttlsRequired').value === 'true',
+            ttlMinutes: Number(document.getElementById('mailTtlMinutes').value || 30)
+        };
+    }
+
+    if (saveMailBtn) {
+        saveMailBtn.addEventListener('click', async () => {
+            saveMailBtn.disabled = true;
+            try {
+                const res = await fetch('/admin/console/mail/save', {
+                    method: 'POST',
+                    headers: csrfHeaders(),
+                    body: JSON.stringify(collectMailBody())
+                });
+                const data = await res.json();
+                showMailAlert(!!data.success, data.message || (data.success ? '已保存' : '保存失败'));
+                if (data.success) setTimeout(() => location.reload(), 600);
+            } catch (e) {
+                showMailAlert(false, '保存失败：' + (e && e.message ? e.message : e));
+            } finally {
+                saveMailBtn.disabled = false;
+            }
+        });
+    }
+
+    if (testMailBtn) {
+        testMailBtn.addEventListener('click', async () => {
+            const to = (document.getElementById('mailTestTo').value || '').trim();
+            if (!to) {
+                showMailAlert(false, '请先填写测试收件邮箱');
+                return;
+            }
+            testMailBtn.disabled = true;
+            try {
+                // 先保存当前表单再测，避免测到旧绑定
+                const saveRes = await fetch('/admin/console/mail/save', {
+                    method: 'POST',
+                    headers: csrfHeaders(),
+                    body: JSON.stringify(collectMailBody())
+                });
+                const saveData = await saveRes.json();
+                if (!saveData.success) {
+                    showMailAlert(false, saveData.message || '保存失败，未发送测试邮件');
+                    return;
+                }
+                const res = await fetch('/admin/console/mail/test', {
+                    method: 'POST',
+                    headers: csrfHeaders(),
+                    body: JSON.stringify({ to })
+                });
+                const data = await res.json();
+                showMailAlert(!!data.success, data.message || (data.success ? '已发送' : '测试失败'));
+            } catch (e) {
+                showMailAlert(false, '测试失败：' + (e && e.message ? e.message : e));
+            } finally {
+                testMailBtn.disabled = false;
+            }
+        });
+    }
+
+    if (clearMailBtn) {
+        clearMailBtn.addEventListener('click', async () => {
+            if (!confirm('确定清除总控台邮件绑定，回退到环境变量默认配置？')) return;
+            clearMailBtn.disabled = true;
+            try {
+                const res = await fetch('/admin/console/mail/clear', {
+                    method: 'POST',
+                    headers: csrfHeaders(),
+                    body: '{}'
+                });
+                const data = await res.json();
+                showMailAlert(!!data.success, data.message || (data.success ? '已清除' : '清除失败'));
+                if (data.success) setTimeout(() => location.reload(), 600);
+            } catch (e) {
+                showMailAlert(false, '清除失败：' + (e && e.message ? e.message : e));
+            } finally {
+                clearMailBtn.disabled = false;
             }
         });
     }

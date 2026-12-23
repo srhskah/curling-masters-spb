@@ -11,7 +11,10 @@ import org.springframework.test.context.TestPropertySource;
 	"spring.datasource.driver-class-name=org.h2.Driver",
 	"spring.datasource.username=sa",
 	"spring.datasource.password=",
-	"spring.jpa.hibernate.ddl-auto=create-drop"
+	"spring.jpa.hibernate.ddl-auto=create-drop",
+	"spring.mail.host=127.0.0.1",
+	"spring.mail.port=1025",
+	"spring.mail.password="
 })
 class DemoApplicationTests {
 

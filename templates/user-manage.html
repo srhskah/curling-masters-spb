@@ -853,66 +853,76 @@
                     const match = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]*)'));
                     return match ? decodeURIComponent(match[2]) : null;
                 };
-                const csrfToken = document.getElementById('csrfTokenValue')?.value || getCookie('XSRF-TOKEN');
-                const csrfParamName = document.getElementById('csrfTokenParamName')?.value || '_csrf';
 
                 batchAddForm.addEventListener('submit', async function(e) {
                     e.preventDefault();
-                    
+
                     const usernames = document.getElementById('usernames').value;
-                    
                     if (!usernames || usernames.trim().length === 0) {
                         alert('请输入用户名列表');
                         return;
                     }
-                    
-                    try {
-                        const submitButton = batchAddForm.querySelector('button[type="submit"]');
-                        const originalText = submitButton.innerHTML;
-                        submitButton.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> 处理中...';
-                        submitButton.disabled = true;
 
-                        const headers = { 'Content-Type': 'application/json' };
-                        if (csrfToken) {
-                            headers['X-CSRF-TOKEN'] = csrfToken;
-                            headers['X-XSRF-TOKEN'] = csrfToken;
+                    const submitButton = batchAddForm.querySelector('button[type="submit"]');
+                    const originalText = submitButton ? submitButton.innerHTML : '';
+                    try {
+                        if (submitButton) {
+                            submitButton.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> 处理中...';
+                            submitButton.disabled = true;
                         }
 
-                        const urlWithCsrfParam = csrfToken
-                            ? `/user/batch-add?${encodeURIComponent(csrfParamName)}=${encodeURIComponent(csrfToken)}`
+                        // Cookie 原值走 X-XSRF-TOKEN（SpaCsrf plain）；页面 XOR 仅作 query/_csrf 兜底
+                        const pageToken = document.getElementById('csrfTokenValue')?.value || '';
+                        const cookieToken = getCookie('XSRF-TOKEN') || '';
+                        const csrfParamName = document.getElementById('csrfTokenParamName')?.value || '_csrf';
+                        const headers = { 'Content-Type': 'application/json' };
+                        if (cookieToken) {
+                            headers['X-XSRF-TOKEN'] = cookieToken;
+                        } else if (pageToken) {
+                            headers['X-CSRF-TOKEN'] = pageToken;
+                        }
+
+                        const url = (!cookieToken && pageToken)
+                            ? `/user/batch-add?${encodeURIComponent(csrfParamName)}=${encodeURIComponent(pageToken)}`
                             : '/user/batch-add';
 
-                        const response = await fetch(urlWithCsrfParam, {
+                        const response = await fetch(url, {
                             method: 'POST',
                             headers,
-                            body: JSON.stringify({
-                                usernames: usernames
-                            })
+                            credentials: 'same-origin',
+                            body: JSON.stringify({ usernames: usernames })
                         });
-                        
+
                         if (!response.ok) {
-                            throw new Error('批量添加用户失败');
+                            let detail = 'HTTP ' + response.status;
+                            if (response.status === 403) {
+                                detail = '权限或 CSRF 校验失败，请刷新页面后重试';
+                            }
+                            try {
+                                const errBody = await response.text();
+                                if (errBody && errBody.length < 200 && errBody.indexOf('<') < 0) {
+                                    detail = errBody;
+                                }
+                            } catch (_) { /* ignore */ }
+                            throw new Error(detail);
                         }
-                        
+
                         const result = await response.json();
-                        
-                        if (result.length > 0) {
+                        if (Array.isArray(result) && result.length > 0) {
                             alert(`成功添加 ${result.length} 个用户：\n${result.join('\n')}`);
                             document.getElementById('usernames').value = '';
-                            // 刷新页面以显示新用户
-                            setTimeout(() => {
-                                window.location.reload();
-                            }, 1000);
+                            setTimeout(() => { window.location.reload(); }, 1000);
                         } else {
                             alert('没有成功添加任何用户，请检查用户名格式或是否已存在');
                         }
-                        
                     } catch (error) {
                         console.error('批量添加用户错误:', error);
-                        alert('批量添加用户失败：' + error.message);
+                        alert('批量添加用户失败：' + (error && error.message ? error.message : error));
                     } finally {
-                        submitButton.innerHTML = originalText;
-                        submitButton.disabled = false;
+                        if (submitButton) {
+                            submitButton.innerHTML = originalText;
+                            submitButton.disabled = false;
+                        }
                     }
                 });
             }

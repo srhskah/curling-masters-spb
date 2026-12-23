@@ -156,3 +156,17 @@ CREATE TABLE `admin_ip_whitelist` (
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 );
+
+CREATE TABLE IF NOT EXISTS `password_reset_token` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT NOT NULL,
+  `token_hash` VARCHAR(64) NOT NULL,
+  `email` VARCHAR(100) NOT NULL,
+  `expires_at` DATETIME NOT NULL,
+  `used_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_prt_user` (`user_id`),
+  KEY `idx_prt_token` (`token_hash`),
+  KEY `idx_prt_created` (`created_at`)
+);

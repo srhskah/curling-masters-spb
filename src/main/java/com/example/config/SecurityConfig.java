@@ -88,6 +88,7 @@ public class SecurityConfig {
                         "/tournament/list", "/tournament/detail/**",
                         "/tnd/**",
                         "/user/login", "/user/register", "/user/change-password", "/user/forgot-password",
+                        "/user/reset-by-token",
                         "/css/**", "/js/**", "/images/**"
                 ).permitAll()
                 // 公开查看他人主页（/user/profile/{id}）；「我的主页」/user/profile 仍需登录

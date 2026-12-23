@@ -6,6 +6,8 @@ import com.example.dto.UserMedalByLevelDto;
 import com.example.dto.UserMedalEventDto;
 import com.example.dto.UserTournamentPlacementHistoryDto;
 import com.example.entity.User;
+import com.example.service.MailSettingsService;
+import com.example.service.PasswordResetService;
 import com.example.service.TournamentMedalStandingsService;
 import com.example.service.UserService;
 import com.example.util.CookieUtil;
@@ -13,6 +15,7 @@ import com.example.util.SensitiveDisplay;
 import com.example.util.UsernameValidator;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -41,15 +44,21 @@ public class UserController {
     private final UserService userService;
     private final PasswordEncoder passwordEncoder;
     private final TournamentMedalStandingsService tournamentMedalStandingsService;
-    private final com.example.service.INotificationService notificationService;
+    private final PasswordResetService passwordResetService;
+    private final MailSettingsService mailSettingsService;
+    private final String configuredPublicBaseUrl;
 
     public UserController(UserService userService, PasswordEncoder passwordEncoder,
                           TournamentMedalStandingsService tournamentMedalStandingsService,
-                          com.example.service.INotificationService notificationService) {
+                          PasswordResetService passwordResetService,
+                          MailSettingsService mailSettingsService,
+                          @Value("${app.public-base-url:}") String configuredPublicBaseUrl) {
         this.userService = userService;
         this.passwordEncoder = passwordEncoder;
         this.tournamentMedalStandingsService = tournamentMedalStandingsService;
-        this.notificationService = notificationService;
+        this.passwordResetService = passwordResetService;
+        this.mailSettingsService = mailSettingsService;
+        this.configuredPublicBaseUrl = configuredPublicBaseUrl == null ? "" : configuredPublicBaseUrl.trim();
     }
 
     @GetMapping("/test")
@@ -62,12 +71,16 @@ public class UserController {
     @GetMapping("/login")
     public String loginPage(@RequestParam(value = "error", required = false) String error,
                            @RequestParam(value = "logout", required = false) String logout,
+                           @RequestParam(value = "reset", required = false) String reset,
                            Model model, HttpServletRequest request) {
         if (error != null) {
             model.addAttribute("error", "用户名或密码错误");
         }
         if (logout != null) {
             model.addAttribute("message", "您已成功退出登录");
+        }
+        if (reset != null) {
+            model.addAttribute("message", "密码已重置，请用新密码登录");
         }
         
         // 从Cookie读取记住的用户名
@@ -120,38 +133,156 @@ public class UserController {
         }
     }
 
-    // 显示忘记密码页面
+    // 显示忘记密码页面（method=admin|email；缺省展示方式选择）
     @GetMapping("/forgot-password")
-    public String forgotPasswordPage() {
+    public String forgotPasswordPage(@RequestParam(value = "method", required = false) String method,
+                                     Model model) {
+        String normalized = normalizeResetMethod(method);
+        model.addAttribute("resetMethod", normalized);
+        model.addAttribute("ttlMinutes", currentMailTtlMinutes());
         return "forgot-password";
     }
 
-    // 处理忘记密码请求
+    // 处理忘记密码：显式选择「管理员」或「邮件」；邮件失败给出提示，不再静默降级
     @PostMapping("/forgot-password")
-    public String forgotPassword(@RequestParam String username,
+    public String forgotPassword(@RequestParam(value = "method", required = false) String method,
+                                 @RequestParam(value = "email", required = false) String email,
+                                 @RequestParam(value = "username", required = false) String username,
+                                 HttpServletRequest request,
                                  RedirectAttributes redirectAttributes) {
+        String normalized = normalizeResetMethod(method);
+        String redirectBack = "redirect:/user/forgot-password?method=" + normalized;
         try {
-            QueryWrapper<User> queryWrapper = new QueryWrapper<>();
-            queryWrapper.eq("username", username);
-            User user = userService.getOne(queryWrapper);
-            
-            if (user == null) {
-                redirectAttributes.addFlashAttribute("error", "用户不存在");
-                return "redirect:/user/forgot-password";
+            String account = firstNonBlank(email, username);
+            if (account == null) {
+                redirectAttributes.addFlashAttribute("error",
+                        "admin".equals(normalized) ? "请输入用户名或注册邮箱" : "请输入注册邮箱或用户名");
+                return redirectBack;
             }
-            
-            // 发送忘记密码通知给所有管理员
-            notificationService.sendForgotPasswordNotification(user.getId());
-            
-            redirectAttributes.addFlashAttribute("success", "忘记密码请求已提交，请等待管理员处理");
-            return "redirect:/user/login";
-        } catch (IllegalStateException e) {
-            redirectAttributes.addFlashAttribute("error", e.getMessage());
-            return "redirect:/user/forgot-password";
+            if ("admin".equals(normalized)) {
+                PasswordResetService.RequestOutcome outcome = passwordResetService.requestAdminHelp(account);
+                if (outcome == PasswordResetService.RequestOutcome.ADMIN_NOTIFIED) {
+                    redirectAttributes.addFlashAttribute("message",
+                            "若该账号已注册，已通知管理员协助重置密码，请等待处理");
+                    return "redirect:/user/login";
+                }
+                redirectAttributes.addFlashAttribute("error", "提交失败，请稍后重试");
+                return redirectBack;
+            }
+
+            PasswordResetService.RequestOutcome outcome =
+                    passwordResetService.requestMailReset(account, resolvePublicBaseUrl(request));
+            String ttlHint = String.valueOf(currentMailTtlMinutes());
+            if (outcome == PasswordResetService.RequestOutcome.MAIL_SENT) {
+                redirectAttributes.addFlashAttribute("message",
+                        "若该账号已注册，重置链接已发送，请查收邮箱（" + ttlHint + " 分钟内有效）");
+                return "redirect:/user/login";
+            }
+            if (outcome == PasswordResetService.RequestOutcome.MAIL_FAILED) {
+                redirectAttributes.addFlashAttribute("error",
+                        "重置邮件发送失败。请检查邮箱是否正确、邮件服务器是否已在总控台绑定；也可改用「请求管理员重置」。");
+                return redirectBack;
+            }
+            redirectAttributes.addFlashAttribute("error", "提交失败，请稍后重试");
+            return redirectBack;
         } catch (Exception e) {
-            redirectAttributes.addFlashAttribute("error", "提交失败：" + e.getMessage());
+            redirectAttributes.addFlashAttribute("error", "提交失败，请稍后重试");
+            return redirectBack;
+        }
+    }
+
+    private static String normalizeResetMethod(String method) {
+        if (method == null || method.isBlank()) {
+            return "";
+        }
+        String m = method.trim().toLowerCase();
+        if ("admin".equals(m) || "email".equals(m) || "mail".equals(m)) {
+            return "mail".equals(m) ? "email" : m;
+        }
+        return "";
+    }
+
+    @GetMapping("/reset-by-token")
+    public String resetByTokenPage(@RequestParam(value = "token", required = false) String token,
+                                   Model model,
+                                   RedirectAttributes redirectAttributes) {
+        PasswordResetService.ResetResult result = passwordResetService.verifyToken(token);
+        if (!result.isValid()) {
+            redirectAttributes.addFlashAttribute("error",
+                    com.example.service.impl.PasswordResetServiceImpl.tokenErrorMessage(result.status()));
             return "redirect:/user/forgot-password";
         }
+        model.addAttribute("token", token);
+        model.addAttribute("ttlMinutes", currentMailTtlMinutes());
+        return "reset-by-token";
+    }
+
+    @PostMapping("/reset-by-token")
+    public String resetByToken(@RequestParam(value = "token", required = false) String token,
+                               @RequestParam(value = "newPassword", required = false) String newPassword,
+                               @RequestParam(value = "confirmPassword", required = false) String confirmPassword,
+                               RedirectAttributes redirectAttributes) {
+        String err = passwordResetService.resetPassword(token, newPassword, confirmPassword);
+        if (err != null) {
+            redirectAttributes.addFlashAttribute("error", err);
+            if (token != null && !token.isBlank()) {
+                redirectAttributes.addAttribute("token", token);
+                return "redirect:/user/reset-by-token";
+            }
+            return "redirect:/user/forgot-password";
+        }
+        redirectAttributes.addFlashAttribute("message", "密码已重置，请用新密码登录");
+        return "redirect:/user/login?reset=true";
+    }
+
+    private static String firstNonBlank(String a, String b) {
+        if (a != null && !a.isBlank()) {
+            return a.trim();
+        }
+        if (b != null && !b.isBlank()) {
+            return b.trim();
+        }
+        return null;
+    }
+
+    private int currentMailTtlMinutes() {
+        try {
+            int ttl = mailSettingsService.resolve().ttlMinutes();
+            return ttl <= 0 ? 30 : ttl;
+        } catch (Exception e) {
+            return 30;
+        }
+    }
+
+    private String resolvePublicBaseUrl(HttpServletRequest request) {
+        if (configuredPublicBaseUrl != null && !configuredPublicBaseUrl.isBlank()) {
+            String u = configuredPublicBaseUrl.trim();
+            while (u.endsWith("/")) {
+                u = u.substring(0, u.length() - 1);
+            }
+            return u;
+        }
+        if (request == null) {
+            return "";
+        }
+        String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        String forwardedHost = request.getHeader("X-Forwarded-Host");
+        if (forwardedHost != null && !forwardedHost.isBlank()) {
+            String proto = (forwardedProto == null || forwardedProto.isBlank())
+                    ? "https" : forwardedProto.split(",")[0].trim();
+            String host = forwardedHost.split(",")[0].trim();
+            return proto + "://" + host;
+        }
+        String url = request.getRequestURL().toString();
+        String uri = request.getRequestURI();
+        if (uri != null && !uri.isEmpty() && url.endsWith(uri)) {
+            return url.substring(0, url.length() - uri.length());
+        }
+        int port = request.getServerPort();
+        String portPart = (("http".equals(request.getScheme()) && port == 80)
+                || ("https".equals(request.getScheme()) && port == 443))
+                ? "" : (":" + port);
+        return request.getScheme() + "://" + request.getServerName() + portPart;
     }
 
     // 登录成功处理
