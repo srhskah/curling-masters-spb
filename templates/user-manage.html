@@ -224,7 +224,7 @@
                         </thead>
                         <tbody id="usersTableBody">
                             <tr th:each="user : ${users}" class="user-row" th:data-username="${user.username}" th:data-email="${user.email}" th:data-role="${user.role}" th:data-user-id="${user.id}">
-                                <td><input type="checkbox" class="user-checkbox form-check-input" th:value="${user.id}"></td>
+                                <td><input type="checkbox" class="user-checkbox form-check-input" th:value="${user.id}" th:attr="data-role=${user.role}"></td>
                                 <td th:text="${user.id}"></td>
                                 <td>
                                     <a th:href="@{/user/profile/{uid}(uid=${user.id})}"
@@ -278,7 +278,7 @@
                 <div th:each="user : ${users}" class="user-card" th:data-username="${user.username}" th:data-email="${user.email}" th:data-role="${user.role}" th:data-user-id="${user.id}">
                     <div class="user-card-header">
                         <div class="d-flex align-items-center gap-2">
-                            <input type="checkbox" class="user-checkbox form-check-input" th:value="${user.id}">
+                            <input type="checkbox" class="user-checkbox form-check-input" th:value="${user.id}" th:attr="data-role=${user.role}">
                             <div>
                                 <h5 class="mb-1">
                                     <a th:href="@{/user/profile/{uid}(uid=${user.id})}"
@@ -432,6 +432,11 @@
                     <form id="banRegistrationForm">
                         <input type="hidden" id="csrfTokenParamName" th:if="${_csrf != null}" th:value="${_csrf.parameterName}"/>
                         <input type="hidden" id="csrfTokenValue" th:if="${_csrf != null}" th:value="${_csrf.token}"/>
+                        <input type="hidden" name="signature" id="banSignatureInput" value=""/>
+                        <div class="alert alert-light border small mb-3" role="status">
+                            <div th:if="${#authentication.principal.role == 0}">超级管理员禁止报名<strong>立即生效</strong>，可禁止任意角色用户。</div>
+                            <div th:if="${#authentication.principal.role == 1}">普通管理员仅可禁止<strong>普通用户</strong>；须电子签名，且需 <strong>1 名超管 + 至少 3 名普通管理员</strong>会签后才生效（发起人签名计 1 票）。此前已生效的禁止记录不受影响。</div>
+                        </div>
                         <div class="mb-3">
                             <label for="banType" class="form-label">禁止报名类型</label>
                             <select class="form-select" id="banType" name="banType" required>
@@ -464,6 +469,15 @@
                                 同时禁止参加赛季总决赛/年终总决赛
                             </label>
                         </div>
+                        <div class="mb-3" th:if="${#authentication.principal.role == 1}">
+                            <label class="form-label">电子签名（必填）</label>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <button type="button" class="btn btn-outline-secondary btn-sm"
+                                        onclick="openSignatureModal(document.getElementById('banSignatureInput'))">手写电子签名</button>
+                                <span class="small text-muted" data-sig-hint id="banSignatureHint">未签名</span>
+                            </div>
+                            <img data-sig-preview id="banSignaturePreview" class="d-none mt-2 border rounded" alt="签名预览" style="max-height:72px;background:#fff;"/>
+                        </div>
                         <button type="submit" class="btn btn-warning">
                             <i class="bi bi-ban"></i> 确认禁止
                         </button>
@@ -488,6 +502,7 @@
                             <thead>
                                 <tr>
                                     <th>禁止类型</th>
+                                    <th>状态</th>
                                     <th>目标参数</th>
                                     <th>禁止数量</th>
                                     <th>禁止总决赛</th>
@@ -509,10 +524,42 @@
         </div>
     </div>
 
+    <!-- 禁止报名会签弹窗 -->
+    <div class="modal fade" id="banSignModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">禁止报名会签验收</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="banSignBanId" value=""/>
+                    <input type="hidden" id="banSignScratchInput" name="signature" value=""/>
+                    <p class="small text-muted mb-2">需 <strong>1 名超级管理员</strong> + <strong>至少 3 名普通管理员</strong> 签字后生效。</p>
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm"
+                                onclick="openSignatureModal(document.getElementById('banSignScratchInput'))">手写电子签名</button>
+                        <span class="small text-muted" data-sig-hint id="banSignHint">未签名</span>
+                    </div>
+                    <img data-sig-preview id="banSignPreview" class="d-none border rounded" alt="签名预览" style="max-height:72px;background:#fff;"/>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" onclick="submitBanSign()">提交签字</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div th:replace="~{fragments :: footer}"></div>
+    <div th:replace="~{fragments :: signature-modal}"></div>
     <th:block th:replace="~{fragments :: scripts}"></th:block>
+    <script th:src="@{/js/signature-pad.js?v=4}"></script>
     <script th:src="@{/js/generic-col-filters.js?v=1.0}"></script>
-    <script>
+    <script th:inline="javascript">
+        const CURRENT_USER_ROLE = /*[[${#authentication.principal.role}]]*/ 2;
+        const CURRENT_USER_ID = /*[[${#strings.toString(#authentication.principal.id)}]]*/ '';
+
         function deleteUser(button) {
             const userId = button.getAttribute('data-id');
             const username = button.getAttribute('data-username');
@@ -533,85 +580,103 @@
             new bootstrap.Modal(document.getElementById('resetPasswordModal')).show();
         }
 
+        function banTypeMeta(banType) {
+            switch (banType) {
+                case 'FUTURE_TOURNAMENTS_BY_LEVEL':
+                    return { text: '往后N届特定等级赛事', cls: 'bg-info' };
+                case 'FUTURE_SERIES_ALL':
+                    return { text: '往后N个系列所有赛事', cls: 'bg-info' };
+                case 'SEASON_ALL_BY_LEVEL':
+                    return { text: '本赛季特定等级所有赛事', cls: 'bg-warning' };
+                case 'SEASON_ALL':
+                    return { text: '本赛季所有赛事', cls: 'bg-warning' };
+                case 'YEAR_ALL':
+                    return { text: '本年度所有赛事', cls: 'bg-danger' };
+                default:
+                    return { text: banType || '-', cls: 'bg-secondary' };
+            }
+        }
+
+        function banStatusHtml(ban) {
+            const pending = ban.requiresCosign && !ban.effective;
+            if (pending) {
+                const progress = ban.cosignProgress ? ('<br><small class="text-muted">' + ban.cosignProgress + '</small>') : '';
+                return '<span class="badge bg-secondary">待会签</span>' + progress;
+            }
+            return '<span class="badge bg-success">已生效</span>';
+        }
+
+        function banActionsHtml(ban) {
+            const banId = String(ban.id);
+            const pending = ban.requiresCosign && !ban.effective;
+            let html = '';
+            if (pending) {
+                const already = Array.isArray(ban.acceptances)
+                    && ban.acceptances.some(a => String(a.userId) === String(CURRENT_USER_ID));
+                if (!already) {
+                    html += `<button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="signUserBan('${banId}')"><i class="bi bi-pen"></i> 签字</button>`;
+                } else {
+                    html += '<span class="badge bg-light text-dark me-1">已签</span>';
+                }
+            }
+            html += `<button type="button" class="btn btn-sm btn-danger" onclick="removeUserBan('${banId}')"><i class="bi bi-trash"></i> 解除</button>`;
+            return html;
+        }
+
+        function renderUserBanRows(bans) {
+            const tbody = document.getElementById('userBansTableBody');
+            tbody.innerHTML = '';
+            if (!bans || bans.length === 0) {
+                document.getElementById('noBansMessage').style.display = 'block';
+                return;
+            }
+            document.getElementById('noBansMessage').style.display = 'none';
+            bans.forEach(ban => {
+                const meta = banTypeMeta(ban.banType);
+                let targetParams = '';
+                if (ban.targetLevelCode) targetParams += `赛事等级：${ban.targetLevelCode}<br>`;
+                if (ban.targetSeasonId) targetParams += `赛季ID：${ban.targetSeasonId}<br>`;
+                if (ban.targetYear) targetParams += `年份：${ban.targetYear}`;
+                const createdAt = ban.createdAt ? new Date(ban.createdAt).toLocaleString('zh-CN') : '-';
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td><span class="badge ${meta.cls}">${meta.text}</span></td>
+                    <td>${banStatusHtml(ban)}</td>
+                    <td><small>${targetParams || '-'}</small></td>
+                    <td>${ban.banCount == null ? '-' : ban.banCount}</td>
+                    <td><span class="badge ${ban.banFinalTournament ? 'bg-danger' : 'bg-secondary'}">${ban.banFinalTournament ? '是' : '否'}</span></td>
+                    <td><small class="text-muted">${ban.reason || ''}</small></td>
+                    <td><small>${createdAt}</small></td>
+                    <td>${banActionsHtml(ban)}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function reloadCurrentUserBans() {
+            const modal = document.getElementById('viewUserBansModal');
+            const currentUserId = modal.getAttribute('data-current-user-id');
+            if (!currentUserId) return;
+            fetch('/user/registration-bans/user/' + currentUserId)
+                .then(response => response.json())
+                .then(renderUserBanRows)
+                .catch(error => {
+                    console.error('重新加载禁止记录失败:', error);
+                });
+        }
+
         function viewUserBans(button) {
             const userId = button.getAttribute('data-id');
             const username = button.getAttribute('data-username');
 
-            // 存储当前查看的用户ID，用于撤销后刷新
             document.getElementById('viewUserBansModal').setAttribute('data-current-user-id', userId);
-
             document.getElementById('banModalUsername').textContent = `用户：${username} (ID: ${userId})`;
             document.getElementById('userBansTableBody').innerHTML = '';
             document.getElementById('noBansMessage').style.display = 'none';
 
-            const getCookie = (name) => {
-                const match = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]*)'));
-                return match ? decodeURIComponent(match[2]) : null;
-            };
-            const csrfToken = getCookie('XSRF-TOKEN');
-
             fetch('/user/registration-bans/user/' + userId)
                 .then(response => response.json())
-                .then(bans => {
-                    if (bans && bans.length > 0) {
-                        const tbody = document.getElementById('userBansTableBody');
-                        bans.forEach(ban => {
-                            const row = document.createElement('tr');
-                            
-                            let banTypeText = '';
-                            let banTypeClass = '';
-                            switch(ban.banType) {
-                                case 'FUTURE_TOURNAMENTS_BY_LEVEL':
-                                    banTypeText = '往后N届特定等级赛事';
-                                    banTypeClass = 'bg-info';
-                                    break;
-                                case 'FUTURE_SERIES_ALL':
-                                    banTypeText = '往后N个系列所有赛事';
-                                    banTypeClass = 'bg-info';
-                                    break;
-                                case 'SEASON_ALL_BY_LEVEL':
-                                    banTypeText = '本赛季特定等级所有赛事';
-                                    banTypeClass = 'bg-warning';
-                                    break;
-                                case 'SEASON_ALL':
-                                    banTypeText = '本赛季所有赛事';
-                                    banTypeClass = 'bg-warning';
-                                    break;
-                                case 'YEAR_ALL':
-                                    banTypeText = '本年度所有赛事';
-                                    banTypeClass = 'bg-danger';
-                                    break;
-                                default:
-                                    banTypeText = ban.banType;
-                                    banTypeClass = 'bg-secondary';
-                            }
-
-                            let targetParams = '';
-                            if (ban.targetLevelCode) targetParams += `赛事等级：${ban.targetLevelCode}<br>`;
-                            if (ban.targetSeasonId) targetParams += `赛季ID：${ban.targetSeasonId}<br>`;
-                            if (ban.targetYear) targetParams += `年份：${ban.targetYear}`;
-
-                            const createdAt = new Date(ban.createdAt).toLocaleString('zh-CN');
-
-                            row.innerHTML = `
-                                <td><span class="badge ${banTypeClass}">${banTypeText}</span></td>
-                                <td><small>${targetParams}</small></td>
-                                <td>${ban.banCount}</td>
-                                <td><span class="badge ${ban.banFinalTournament ? 'bg-danger' : 'bg-secondary'}">${ban.banFinalTournament ? '是' : '否'}</span></td>
-                                <td><small class="text-muted">${ban.reason}</small></td>
-                                <td><small>${createdAt}</small></td>
-                                <td>
-                                    <button class="btn btn-sm btn-danger" onclick="removeUserBan(${ban.id})">
-                                        <i class="bi bi-trash"></i> 解除
-                                    </button>
-                                </td>
-                            `;
-                            tbody.appendChild(row);
-                        });
-                    } else {
-                        document.getElementById('noBansMessage').style.display = 'block';
-                    }
-                })
+                .then(renderUserBanRows)
                 .catch(error => {
                     console.error('加载禁止记录失败:', error);
                     alert('加载禁止记录失败');
@@ -620,103 +685,108 @@
             new bootstrap.Modal(document.getElementById('viewUserBansModal')).show();
         }
 
+        function csrfParts() {
+            const getCookie = (name) => {
+                const match = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]*)'));
+                return match ? decodeURIComponent(match[2]) : null;
+            };
+            return {
+                token: document.getElementById('csrfTokenValue')?.value || getCookie('XSRF-TOKEN'),
+                param: document.getElementById('csrfTokenParamName')?.value || '_csrf',
+                cookie: getCookie('XSRF-TOKEN')
+            };
+        }
+
+        function signUserBan(banId) {
+            document.getElementById('banSignBanId').value = String(banId);
+            const scratch = document.getElementById('banSignScratchInput');
+            scratch.value = '';
+            window.__cmSharedSignatureData = '';
+            if (typeof window.clearSignatureCanvas === 'function') {
+                window.clearSignatureCanvas();
+            }
+            const hint = document.getElementById('banSignHint');
+            if (hint) {
+                hint.textContent = '未签名';
+                hint.classList.remove('text-success');
+                hint.classList.add('text-muted');
+            }
+            const preview = document.getElementById('banSignPreview');
+            if (preview) {
+                preview.classList.add('d-none');
+                preview.removeAttribute('src');
+            }
+            new bootstrap.Modal(document.getElementById('banSignModal')).show();
+        }
+
+        async function submitBanSign() {
+            const banId = document.getElementById('banSignBanId').value;
+            const signature = (document.getElementById('banSignScratchInput').value
+                || window.__cmSharedSignatureData || '').trim();
+            if (!banId) {
+                alert('缺少禁止记录');
+                return;
+            }
+            if (!signature) {
+                alert('请先完成电子签名');
+                return;
+            }
+            const csrf = csrfParts();
+            const formData = new FormData();
+            formData.append('signature', signature);
+            formData.append(csrf.param, csrf.token || '');
+            const headers = {};
+            if (csrf.cookie) headers['X-XSRF-TOKEN'] = csrf.cookie;
+
+            try {
+                const response = await fetch('/user/registration-ban/sign/' + banId, {
+                    method: 'POST',
+                    headers,
+                    credentials: 'same-origin',
+                    body: formData
+                });
+                const data = await response.json();
+                if (data.success) {
+                    alert(data.message || '会签成功');
+                    bootstrap.Modal.getInstance(document.getElementById('banSignModal'))?.hide();
+                    reloadCurrentUserBans();
+                } else {
+                    alert('会签失败：' + (data.message || ''));
+                }
+            } catch (error) {
+                alert('会签失败：' + (error && error.message ? error.message : error));
+            }
+        }
+
         function removeUserBan(banId) {
             if (!confirm('确定要解除该禁止报名记录吗？')) {
                 return;
             }
 
-            const getCookie = (name) => {
-                const match = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]*)'));
-                return match ? decodeURIComponent(match[2]) : null;
-            };
-            const csrfToken = document.getElementById('csrfTokenValue')?.value || getCookie('XSRF-TOKEN');
-            const csrfParamName = document.getElementById('csrfTokenParamName')?.value || '_csrf';
-
+            const csrf = csrfParts();
             const formData = new FormData();
-            formData.append(csrfParamName, csrfToken);
-
+            formData.append(csrf.param, csrf.token || '');
+            const removeHeaders = {};
+            if (csrf.cookie) {
+                removeHeaders['X-XSRF-TOKEN'] = csrf.cookie;
+            }
             fetch('/user/registration-ban/remove/' + banId, {
                 method: 'POST',
+                headers: removeHeaders,
+                credentials: 'same-origin',
                 body: formData
             })
-            .then(response => response.json())
+            .then(async response => {
+                try {
+                    return await response.json();
+                } catch (_) {
+                    throw new Error(response.ok ? '响应解析失败' : ('HTTP ' + response.status));
+                }
+            })
             .then(data => {
                 if (data.success) {
-                    alert(data.message);
-                    // 获取当前查看的用户ID并重新加载禁止记录
-                    const modal = document.getElementById('viewUserBansModal');
-                    const currentUserId = modal.getAttribute('data-current-user-id');
-                    const currentUsername = document.getElementById('banModalUsername').textContent.replace('用户：', '').split(' (ID:')[0];
-                    
-                    // 重新加载禁止记录
-                    document.getElementById('userBansTableBody').innerHTML = '';
-                    document.getElementById('noBansMessage').style.display = 'none';
-
-                    fetch('/user/registration-bans/user/' + currentUserId)
-                        .then(response => response.json())
-                        .then(bans => {
-                            if (bans && bans.length > 0) {
-                                const tbody = document.getElementById('userBansTableBody');
-                                bans.forEach(ban => {
-                                    const row = document.createElement('tr');
-                                    
-                                    let banTypeText = '';
-                                    let banTypeClass = '';
-                                    switch(ban.banType) {
-                                        case 'FUTURE_TOURNAMENTS_BY_LEVEL':
-                                            banTypeText = '往后N届特定等级赛事';
-                                            banTypeClass = 'bg-info';
-                                            break;
-                                        case 'FUTURE_SERIES_ALL':
-                                            banTypeText = '往后N个系列所有赛事';
-                                            banTypeClass = 'bg-info';
-                                            break;
-                                        case 'SEASON_ALL_BY_LEVEL':
-                                            banTypeText = '本赛季特定等级所有赛事';
-                                            banTypeClass = 'bg-warning';
-                                            break;
-                                        case 'SEASON_ALL':
-                                            banTypeText = '本赛季所有赛事';
-                                            banTypeClass = 'bg-warning';
-                                            break;
-                                        case 'YEAR_ALL':
-                                            banTypeText = '本年度所有赛事';
-                                            banTypeClass = 'bg-danger';
-                                            break;
-                                        default:
-                                            banTypeText = ban.banType;
-                                            banTypeClass = 'bg-secondary';
-                                    }
-
-                                    let targetParams = '';
-                                    if (ban.targetLevelCode) targetParams += `赛事等级：${ban.targetLevelCode}<br>`;
-                                    if (ban.targetSeasonId) targetParams += `赛季ID：${ban.targetSeasonId}<br>`;
-                                    if (ban.targetYear) targetParams += `年份：${ban.targetYear}`;
-
-                                    const createdAt = new Date(ban.createdAt).toLocaleString('zh-CN');
-
-                                    row.innerHTML = `
-                                        <td><span class="badge ${banTypeClass}">${banTypeText}</span></td>
-                                        <td><small>${targetParams}</small></td>
-                                        <td>${ban.banCount}</td>
-                                        <td><span class="badge ${ban.banFinalTournament ? 'bg-danger' : 'bg-secondary'}">${ban.banFinalTournament ? '是' : '否'}</span></td>
-                                        <td><small class="text-muted">${ban.reason}</small></td>
-                                        <td><small>${createdAt}</small></td>
-                                        <td>
-                                            <button class="btn btn-sm btn-danger" onclick="removeUserBan(${ban.id})">
-                                                <i class="bi bi-trash"></i> 解除
-                                            </button>
-                                        </td>
-                                    `;
-                                    tbody.appendChild(row);
-                                });
-                            } else {
-                                document.getElementById('noBansMessage').style.display = 'block';
-                            }
-                        })
-                        .catch(error => {
-                            console.error('重新加载禁止记录失败:', error);
-                        });
+                    alert(data.message || '操作成功');
+                    reloadCurrentUserBans();
                 } else {
                     alert('解除失败：' + data.message);
                 }
@@ -809,40 +879,72 @@
 
                 banRegistrationForm.addEventListener('submit', async function(e) {
                     e.preventDefault();
-                    
-                    const selectedUserIds = Array.from(document.querySelectorAll('.user-checkbox:checked'))
-                        .map(checkbox => checkbox.value);
-                    
-                    if (selectedUserIds.length === 0) {
+
+                    const selected = Array.from(document.querySelectorAll('.user-checkbox:checked'));
+                    if (selected.length === 0) {
                         alert('请先选择要禁止报名的用户');
                         return;
                     }
 
+                    if (Number(CURRENT_USER_ROLE) === 1) {
+                        const nonUsers = selected.filter(cb => String(cb.getAttribute('data-role')) !== '2');
+                        if (nonUsers.length > 0) {
+                            alert('普通管理员只能禁止普通用户报名，请取消已选中的管理员账户');
+                            return;
+                        }
+                        if (typeof requireSignatureBeforeSubmit === 'function' && !requireSignatureBeforeSubmit(this)) {
+                            return;
+                        }
+                        const sig = (document.getElementById('banSignatureInput')?.value || '').trim();
+                        if (!sig) {
+                            alert('普通管理员禁止报名须先完成电子签名');
+                            return;
+                        }
+                    }
+
                     const formData = new FormData(this);
-                    selectedUserIds.forEach(id => formData.append('userIds', id));
+                    // FormData 可能已带空 signature；确保以当前隐藏域为准
+                    formData.delete('userIds');
+                    selected.forEach(cb => formData.append('userIds', cb.value));
                     formData.append(csrfParamName, csrfToken);
+                    if (!formData.get('banFinalTournament')) {
+                        formData.set('banFinalTournament', document.getElementById('banFinalTournament').checked ? 'true' : 'false');
+                    }
 
                     try {
+                        const headers = {};
+                        const cookieToken = getCookie('XSRF-TOKEN');
+                        if (cookieToken) {
+                            headers['X-XSRF-TOKEN'] = cookieToken;
+                        }
                         const response = await fetch('/user/registration-ban/create', {
                             method: 'POST',
+                            headers,
+                            credentials: 'same-origin',
                             body: formData
                         });
-                        
-                        const result = await response.json();
-                        
+
+                        let result = {};
+                        try {
+                            result = await response.json();
+                        } catch (_) {
+                            throw new Error(response.ok ? '响应解析失败' : ('HTTP ' + response.status));
+                        }
+
                         if (result.success) {
-                            alert(result.message);
+                            alert(result.message || '操作成功');
                             bootstrap.Modal.getInstance(document.getElementById('banRegistrationModal')).hide();
-                            // 清空表单和复选框
                             this.reset();
+                            const sigInput = document.getElementById('banSignatureInput');
+                            if (sigInput) sigInput.value = '';
                             document.querySelectorAll('.user-checkbox').forEach(cb => cb.checked = false);
                             document.getElementById('selectAllUsers').checked = false;
                             updateBanButtonState();
                         } else {
-                            alert('禁止报名失败：' + result.message);
+                            alert('禁止报名失败：' + (result.message || result.code || ('HTTP ' + response.status)));
                         }
                     } catch (error) {
-                        alert('禁止报名失败：' + error.message);
+                        alert('禁止报名失败：' + (error && error.message ? error.message : error));
                     }
                 });
             }
@@ -895,12 +997,15 @@
 
                         if (!response.ok) {
                             let detail = 'HTTP ' + response.status;
-                            if (response.status === 403) {
-                                detail = '权限或 CSRF 校验失败，请刷新页面后重试';
-                            }
                             try {
                                 const errBody = await response.text();
-                                if (errBody && errBody.length < 200 && errBody.indexOf('<') < 0) {
+                                let parsed = null;
+                                try { parsed = JSON.parse(errBody); } catch (_) { /* ignore */ }
+                                if (parsed && parsed.message) {
+                                    detail = parsed.message;
+                                } else if (response.status === 403) {
+                                    detail = '权限、CSRF 或反自动化校验失败，请刷新后重试';
+                                } else if (errBody && errBody.length < 200 && errBody.indexOf('<') < 0) {
                                     detail = errBody;
                                 }
                             } catch (_) { /* ignore */ }

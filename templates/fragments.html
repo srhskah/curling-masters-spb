@@ -28,6 +28,15 @@
     <link href="/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/css/bootstrap-icons.css">
     <link th:href="@{/css/main.css?v=2.31}" rel="stylesheet">
+    <th:block th:if="${antiBotEnabled and antiBotChallenge != null
+            and #authorization.expression('hasAnyRole(''ROLE_ADMIN'', ''ROLE_SUPER_ADMIN'')')}">
+        <meta name="anti-bot-enabled" content="true"/>
+        <meta name="anti-bot-nonce" th:content="${antiBotChallenge.nonce}"/>
+        <meta name="anti-bot-timestamp" th:content="${antiBotChallenge.timestamp}"/>
+        <meta name="anti-bot-sign-token" th:content="${antiBotChallenge.signToken}"/>
+        <meta name="anti-bot-recaptcha-site-key" th:content="${antiBotChallenge.recaptchaSiteKey}"/>
+        <meta name="anti-bot-recaptcha-v2-site-key" th:content="${antiBotChallenge.recaptchaV2SiteKey}"/>
+    </th:block>
 </head>
 
 <!-- 主导航菜单内容：由外层 th:with="ms='' 或 'M'" 控制 id 后缀，避免桌面/侧栏重复 DOM 时 id 冲突 -->
@@ -281,6 +290,11 @@
     <script src="/js/bootstrap.bundle.min.js"></script>
     <script th:src="@{/js/site-i18n.js?v=1.0}"></script>
     <script th:src="@{/js/main.js?v=1.7}"></script>
+    <!-- role=1 系统管理写接口反自动化（仅 ADMIN/SUPER_ADMIN；守卫只约束 ROLE_ADMIN） -->
+    <th:block th:if="${antiBotEnabled
+            and #authorization.expression('hasAnyRole(''ROLE_ADMIN'', ''ROLE_SUPER_ADMIN'')')}">
+        <script th:src="@{/js/admin-anti-bot.js?v=1.5}"></script>
+    </th:block>
 </th:block>
 
 <!--

@@ -3,6 +3,8 @@ package com.example.controller;
 import com.example.entity.NotificationDeleteLog;
 import com.example.entity.NotificationMessage;
 import com.example.entity.User;
+import com.example.security.antibot.HighRiskAdminAction;
+import com.example.security.antibot.RequireActionPassword;
 import com.example.service.INotificationService;
 import com.example.service.UserService;
 import com.example.util.NotificationRssBuilder;
@@ -222,6 +224,7 @@ public class NotificationController {
         }
     }
 
+    @RequireActionPassword(HighRiskAdminAction.DELETE_NOTIFICATION)
     @PostMapping("/delete/{id}")
     public String delete(@PathVariable Long id,
                          @RequestParam(required = false) String signature,
@@ -342,6 +345,7 @@ public class NotificationController {
         return result;
     }
 
+    @RequireActionPassword(HighRiskAdminAction.RESET_USER_PASSWORD)
     @PostMapping("/reset-password/{id}")
     @ResponseBody
     public java.util.Map<String, Object> resetPassword(@PathVariable Long id, Principal principal) {

@@ -1,8 +1,11 @@
 package com.example.config;
 
+import com.example.security.antibot.AdminWriteGuardInterceptor;
+import com.example.security.antibot.AntiBotProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -19,10 +22,29 @@ public class WebConfig implements WebMvcConfigurer {
     @Value("${app.static-cache-seconds:0}")
     private int staticCacheSeconds;
 
+    private final AdminWriteGuardInterceptor adminWriteGuardInterceptor;
+    private final AntiBotProperties antiBotProperties;
+
+    public WebConfig(AdminWriteGuardInterceptor adminWriteGuardInterceptor,
+                     AntiBotProperties antiBotProperties) {
+        this.adminWriteGuardInterceptor = adminWriteGuardInterceptor;
+        this.antiBotProperties = antiBotProperties;
+    }
+
     @PostConstruct
     public void init() {
         // 确保Web层使用正确的时区
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        var reg = registry.addInterceptor(adminWriteGuardInterceptor);
+        if (antiBotProperties.getProtectedPathPatterns() != null
+                && !antiBotProperties.getProtectedPathPatterns().isEmpty()) {
+            reg.addPathPatterns(antiBotProperties.getProtectedPathPatterns().toArray(String[]::new));
+        }
+        reg.excludePathPatterns("/ops/anti-bot/**", "/admin/anti-bot/**");
     }
 
     @Override

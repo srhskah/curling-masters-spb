@@ -18,8 +18,10 @@
         <div class="card-body">
             <div class="admin-action-legend text-muted mb-2">
                 <span class="legend-item fw-semibold">操作图例</span>
+                <span class="legend-item"><i class="bi bi-pen"></i> 会签</span>
                 <span class="legend-item"><i class="bi bi-trash"></i> 解除</span>
                 <span class="legend-item">总决赛=是否禁止赛季/年终总决赛</span>
+                <span class="legend-item">待会签需 1 超管 + ≥3 普管签字后生效</span>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle admin-mgmt-table">
@@ -28,6 +30,7 @@
                             <th>ID</th>
                             <th>用户</th>
                             <th>禁止类型</th>
+                            <th>状态</th>
                             <th>目标</th>
                             <th>数量</th>
                             <th title="是否禁止赛季总决赛/年终总决赛">总决赛</th>
@@ -47,6 +50,13 @@
                                 <span th:if="${ban.banType == 'SEASON_ALL_BY_LEVEL'}" class="badge bg-warning">本赛季特定等级所有赛事</span>
                                 <span th:if="${ban.banType == 'SEASON_ALL'}" class="badge bg-warning">本赛季所有赛事</span>
                                 <span th:if="${ban.banType == 'YEAR_ALL'}" class="badge bg-danger">本年度所有赛事</span>
+                            </td>
+                            <td>
+                                <th:block th:if="${ban.requiresCosign and !ban.effective}">
+                                    <span class="badge bg-secondary">待会签</span>
+                                    <div class="small text-muted" th:if="${ban.cosignProgress != null}" th:text="${ban.cosignProgress}"></div>
+                                </th:block>
+                                <span th:unless="${ban.requiresCosign and !ban.effective}" class="badge bg-success">已生效</span>
                             </td>
                             <td>
                                 <div th:if="${ban.targetLevelCode != null}">
@@ -71,8 +81,15 @@
                             <td th:text="${#temporals.format(ban.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
                             <td>
                                 <div class="btn-group generic-list-actions" role="group">
+                                    <button th:if="${ban.requiresCosign and !ban.effective}"
+                                            class="btn btn-sm btn-outline-primary" title="会签" aria-label="会签"
+                                            th:attr="data-ban-id=${ban.id}"
+                                            onclick="openBanSign(this.getAttribute('data-ban-id'))">
+                                        <i class="bi bi-pen"></i><span class="generic-action-label"> 会签</span>
+                                    </button>
                                     <button class="btn btn-sm btn-outline-danger" title="解除" aria-label="解除"
-                                            th:onclick="'removeBan(' + ${ban.id} + ')'">
+                                            th:attr="data-ban-id=${ban.id}"
+                                            onclick="removeBan(this.getAttribute('data-ban-id'))">
                                         <i class="bi bi-trash"></i><span class="generic-action-label"> 解除</span>
                                     </button>
                                 </div>
@@ -90,27 +107,119 @@
     </div>
 </div>
 
+<!-- 会签弹窗 -->
+<div class="modal fade" id="banSignModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">禁止报名会签验收</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="banSignBanId" value=""/>
+                <input type="hidden" id="banSignScratchInput" name="signature" value=""/>
+                <p class="small text-muted mb-2">需 <strong>1 名超级管理员</strong> + <strong>至少 3 名普通管理员</strong> 签字后生效。</p>
+                <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm"
+                            onclick="openSignatureModal(document.getElementById('banSignScratchInput'))">手写电子签名</button>
+                    <span class="small text-muted" data-sig-hint id="banSignHint">未签名</span>
+                </div>
+                <img data-sig-preview id="banSignPreview" class="d-none border rounded" alt="签名预览" style="max-height:72px;background:#fff;"/>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="submitBanSign()">提交签字</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div th:replace="~{fragments :: footer}"></div>
+<div th:replace="~{fragments :: signature-modal}"></div>
 <th:block th:replace="~{fragments :: scripts}"></th:block>
+<script th:src="@{/js/signature-pad.js?v=4}"></script>
 <script>
+    function getCookie(name) {
+        const match = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]*)'));
+        return match ? decodeURIComponent(match[2]) : null;
+    }
+
+    function openBanSign(banId) {
+        document.getElementById('banSignBanId').value = String(banId);
+        const scratch = document.getElementById('banSignScratchInput');
+        scratch.value = '';
+        window.__cmSharedSignatureData = '';
+        if (typeof window.clearSignatureCanvas === 'function') {
+            window.clearSignatureCanvas();
+        }
+        const hint = document.getElementById('banSignHint');
+        if (hint) {
+            hint.textContent = '未签名';
+            hint.classList.remove('text-success');
+            hint.classList.add('text-muted');
+        }
+        const preview = document.getElementById('banSignPreview');
+        if (preview) {
+            preview.classList.add('d-none');
+            preview.removeAttribute('src');
+        }
+        new bootstrap.Modal(document.getElementById('banSignModal')).show();
+    }
+
+    async function submitBanSign() {
+        const banId = document.getElementById('banSignBanId').value;
+        const signature = (document.getElementById('banSignScratchInput').value
+            || window.__cmSharedSignatureData || '').trim();
+        if (!banId) {
+            alert('缺少禁止记录');
+            return;
+        }
+        if (!signature) {
+            alert('请先完成电子签名');
+            return;
+        }
+        const csrfToken = getCookie('XSRF-TOKEN');
+        const formData = new FormData();
+        formData.append('signature', signature);
+        formData.append('_csrf', csrfToken || '');
+        const headers = {};
+        if (csrfToken) headers['X-XSRF-TOKEN'] = csrfToken;
+
+        try {
+            const response = await fetch('/user/registration-ban/sign/' + banId, {
+                method: 'POST',
+                headers,
+                credentials: 'same-origin',
+                body: formData
+            });
+            const data = await response.json();
+            if (data.success) {
+                alert(data.message || '会签成功');
+                location.reload();
+            } else {
+                alert('会签失败：' + (data.message || ''));
+            }
+        } catch (error) {
+            alert('会签失败：' + (error && error.message ? error.message : error));
+        }
+    }
+
     function removeBan(banId) {
         if (!confirm('确定要解除该禁止报名记录吗？')) {
             return;
         }
 
-        const getCookie = (name) => {
-            const match = document.cookie.match(new RegExp('(^|; )' + name + '=([^;]*)'));
-            return match ? decodeURIComponent(match[2]) : null;
-        };
         const csrfToken = getCookie('XSRF-TOKEN');
+        const formData = new FormData();
+        formData.append('_csrf', csrfToken || '');
+        const headers = {};
+        if (csrfToken) headers['X-XSRF-TOKEN'] = csrfToken;
 
         fetch('/user/registration-ban/remove/' + banId, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-CSRF-TOKEN': csrfToken
-            },
-            body: '_csrf=' + encodeURIComponent(csrfToken)
+            headers,
+            credentials: 'same-origin',
+            body: formData
         })
         .then(response => response.json())
         .then(data => {

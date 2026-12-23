@@ -6,6 +6,8 @@ import com.example.dto.UserMedalByLevelDto;
 import com.example.dto.UserMedalEventDto;
 import com.example.dto.UserTournamentPlacementHistoryDto;
 import com.example.entity.User;
+import com.example.security.antibot.HighRiskAdminAction;
+import com.example.security.antibot.RequireActionPassword;
 import com.example.service.MailSettingsService;
 import com.example.service.PasswordResetService;
 import com.example.service.TournamentMedalStandingsService;
@@ -429,6 +431,7 @@ public class UserController {
 
     // 更新用户信息（仅限超级管理员）
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RequireActionPassword(HighRiskAdminAction.ELEVATE_OR_EDIT_ROLE)
     @PostMapping("/edit/{id}")
     public String updateUser(@PathVariable Long id,
                             @RequestParam String email,
@@ -461,6 +464,7 @@ public class UserController {
 
     // 删除用户（仅限超级管理员）
     @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @RequireActionPassword(HighRiskAdminAction.DELETE_USER)
     @PostMapping("/delete/{id}")
     public String deleteUser(@PathVariable Long id, RedirectAttributes redirectAttributes) {
         try {
@@ -474,6 +478,7 @@ public class UserController {
 
     // 重置用户密码（超级管理员和普通管理员都可以使用）
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('ADMIN')")
+    @RequireActionPassword(HighRiskAdminAction.RESET_USER_PASSWORD)
     @PostMapping("/reset-password/{id}")
     public String resetUserPassword(@PathVariable Long id, RedirectAttributes redirectAttributes) {
         try {
@@ -502,6 +507,7 @@ public class UserController {
     // 批量添加用户（超级管理员和普通管理员都可以使用）
     @PostMapping("/batch-add")
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('ADMIN')")
+    @RequireActionPassword(HighRiskAdminAction.BATCH_CREATE_USERS)
     @ResponseBody
     public List<String> batchAddUsers(@RequestBody Map<String, String> request) {
         String usernames = request.get("usernames");
