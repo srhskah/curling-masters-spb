@@ -8,7 +8,8 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * role=1 系统管理写接口反自动化配置（可灰度开关）。
+ * 已登录非超管写接口反自动化配置（可灰度开关）。
+ * 默认保护面覆盖站点数据写路径；超管旁路，普管限制与原先一致。
  */
 @Component
 @ConfigurationProperties(prefix = "app.anti-bot")
@@ -46,11 +47,18 @@ public class AntiBotProperties {
             "python", "curl", "wget", "java", "httpclient", "scrapy", "go-http-client", "okhttp"
     ));
 
+    /**
+     * 受保护写路径。默认覆盖站点数据变更面；登录/登出/anti-bot 自身/cookie 偏好在 WebConfig 排除。
+     */
     private List<String> protectedPathPatterns = new ArrayList<>(Arrays.asList(
+            // 原普管系统管理写接口（保持）
             "/user/batch-add",
             "/user/edit/**",
             "/user/delete/**",
+            "/user/reset-password",
             "/user/reset-password/**",
+            "/user/change-password",
+            "/user/profile/update",
             "/user/registration-ban/**",
             "/ops/console/**",
             "/ops/system-config/**",
@@ -65,7 +73,23 @@ public class AntiBotProperties {
             "/notification/save",
             "/notification/delete/**",
             "/notification/pin/**",
-            "/notification/reset-password/**"
+            "/notification/reset-password/**",
+            "/notification/mark-unread/**",
+            "/notification/mark-all-read",
+            "/notification/api/**",
+            // 赛事 / 比赛 / 报名 / 抽签等数据写接口（普管以外用户常用）
+            "/tournament/save",
+            "/tournament/delete/**",
+            "/tournament/ranking/**",
+            "/tournament/ranking-priority/**",
+            "/tournament/group-ranking/**",
+            "/tournament/batch-set-sets/**",
+            "/tournament/competition/**",
+            "/tournament/registration/**",
+            "/tournament/*/draw/**",
+            "/tournament/*/knockout-draw/**",
+            "/match/save",
+            "/match/score/save/**"
     ));
 
     public boolean isEnabled() {

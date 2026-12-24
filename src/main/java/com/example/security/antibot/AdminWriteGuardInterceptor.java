@@ -25,7 +25,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * role=1 系统管理写接口五维守卫。
+ * 已登录非超管写接口五维守卫（指纹 / 限流 / 签名 / 人机 / 高危二次密码）。
+ * 超管（ROLE_SUPER_ADMIN）仍旁路；普管（ROLE_ADMIN）既有限制不削弱。
  */
 @Component
 public class AdminWriteGuardInterceptor implements HandlerInterceptor {
@@ -74,11 +75,11 @@ public class AdminWriteGuardInterceptor implements HandlerInterceptor {
         }
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated()) {
+        if (auth == null || !auth.isAuthenticated() || isAnonymous(auth)) {
             return true;
         }
-        if (!isOnlyAdmin(auth)) {
-            // SUPER_ADMIN 或非 ADMIN 不走本层
+        if (isSuperAdmin(auth)) {
+            // 超管旁路；普管与普通用户均走守卫
             return true;
         }
         Long userId = null;
@@ -237,21 +238,29 @@ public class AdminWriteGuardInterceptor implements HandlerInterceptor {
         }
     }
 
-    private static boolean isOnlyAdmin(Authentication auth) {
-        boolean admin = false;
-        boolean superAdmin = false;
+    private static boolean isAnonymous(Authentication auth) {
+        Object principal = auth.getPrincipal();
+        if (principal == null) {
+            return true;
+        }
+        if (principal instanceof String s && "anonymousUser".equals(s)) {
+            return true;
+        }
         for (GrantedAuthority a : auth.getAuthorities()) {
-            if (a == null || a.getAuthority() == null) {
-                continue;
-            }
-            if ("ROLE_SUPER_ADMIN".equals(a.getAuthority())) {
-                superAdmin = true;
-            }
-            if ("ROLE_ADMIN".equals(a.getAuthority())) {
-                admin = true;
+            if (a != null && "ROLE_ANONYMOUS".equals(a.getAuthority())) {
+                return true;
             }
         }
-        return admin && !superAdmin;
+        return false;
+    }
+
+    private static boolean isSuperAdmin(Authentication auth) {
+        for (GrantedAuthority a : auth.getAuthorities()) {
+            if (a != null && "ROLE_SUPER_ADMIN".equals(a.getAuthority())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String sessionId(HttpServletRequest request) {

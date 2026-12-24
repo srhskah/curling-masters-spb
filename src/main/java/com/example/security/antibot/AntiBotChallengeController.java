@@ -19,7 +19,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping({"/ops/anti-bot", "/admin/anti-bot"})
-@PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+@PreAuthorize("isAuthenticated()")
 public class AntiBotChallengeController {
 
     private final AntiBotChallengeService challengeService;

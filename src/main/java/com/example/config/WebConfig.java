@@ -44,7 +44,14 @@ public class WebConfig implements WebMvcConfigurer {
                 && !antiBotProperties.getProtectedPathPatterns().isEmpty()) {
             reg.addPathPatterns(antiBotProperties.getProtectedPathPatterns().toArray(String[]::new));
         }
-        reg.excludePathPatterns("/ops/anti-bot/**", "/admin/anti-bot/**");
+        // anti-bot 自身、登录登出、cookie 偏好不走写守卫
+        reg.excludePathPatterns(
+                "/ops/anti-bot/**",
+                "/admin/anti-bot/**",
+                "/login",
+                "/logout",
+                "/cookie/**"
+        );
     }
 
     @Override

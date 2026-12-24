@@ -108,6 +108,8 @@ public class SecurityConfig {
                 .requestMatchers("/user/manage/**").hasAnyRole("SUPER_ADMIN", "ADMIN")
                 .requestMatchers("/user/registration-bans").hasAnyRole("SUPER_ADMIN", "ADMIN")
                 .requestMatchers("/user/registration-ban/**").hasAnyRole("SUPER_ADMIN", "ADMIN")
+                // anti-bot challenge/captcha：所有已登录用户可取票（守卫本身再约束写操作）
+                .requestMatchers("/ops/anti-bot/**", "/admin/anti-bot/**").authenticated()
                 // 总控台：对外用 /ops（远端 HTTPS 常拦 /admin）；/admin 仅本地/HTTP 兼容
                 .requestMatchers("/ops/**", "/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN")
                 .anyRequest().authenticated()

@@ -1,6 +1,6 @@
 /**
- * role=1 系统管理写接口反自动化：自动附带签名/人机验证头，处理二次密码与限流提示。
- * 超管页面也会加载，但服务端守卫仅约束 ROLE_ADMIN。
+ * 已登录用户写接口反自动化：自动附带签名/人机验证头，处理二次密码与限流提示。
+ * 超管页面也会加载；服务端对超管旁路，对普管与普通用户均强制守卫。
  */
 (function () {
     'use strict';
@@ -11,11 +11,14 @@
         v2SiteKey: () => (document.querySelector('meta[name="anti-bot-recaptcha-v2-site-key"]') || {}).content || ''
     };
 
+    // 与 AntiBotProperties.protectedPathPatterns 对齐（前缀/精确）
     const PROTECTED_PREFIXES = [
         '/user/batch-add',
         '/user/edit/',
         '/user/delete/',
-        '/user/reset-password/',
+        '/user/reset-password',
+        '/user/change-password',
+        '/user/profile/update',
         '/user/registration-ban/',
         '/ops/console/',
         '/ops/system-config/',
@@ -30,16 +33,40 @@
         '/notification/save',
         '/notification/delete/',
         '/notification/pin/',
-        '/notification/reset-password/'
+        '/notification/reset-password/',
+        '/notification/mark-unread/',
+        '/notification/mark-all-read',
+        '/notification/api/',
+        '/tournament/save',
+        '/tournament/delete/',
+        '/tournament/ranking/',
+        '/tournament/ranking-priority/',
+        '/tournament/group-ranking/',
+        '/tournament/batch-set-sets/',
+        '/tournament/competition/',
+        '/tournament/registration/',
+        '/match/save',
+        '/match/score/save/'
     ];
 
     const EXACT_PROTECTED = new Set([
         '/user/batch-add',
+        '/user/reset-password',
+        '/user/change-password',
+        '/user/profile/update',
         '/series/save',
         '/season/save',
         '/tournamentLevel/save',
-        '/notification/save'
+        '/notification/save',
+        '/notification/mark-all-read',
+        '/tournament/save',
+        '/match/save'
     ]);
+
+    /** /tournament/{id}/draw/** 、 /tournament/{id}/knockout-draw/** */
+    function isTournamentDrawPath(pathname) {
+        return /^\/tournament\/[^/]+\/(draw|knockout-draw)(\/|$)/.test(pathname || '');
+    }
 
     let captchaPass = '';
     let pendingActionPassword = '';
@@ -58,6 +85,7 @@
     function isProtectedPath(pathname) {
         if (!pathname) return false;
         if (EXACT_PROTECTED.has(pathname)) return true;
+        if (isTournamentDrawPath(pathname)) return true;
         return PROTECTED_PREFIXES.some((p) => {
             if (p.endsWith('/')) return pathname.startsWith(p) || pathname === p.slice(0, -1);
             return pathname === p || pathname.startsWith(p + '/');

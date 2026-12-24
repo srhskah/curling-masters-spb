@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import java.util.Map;
 
 /**
- * 向 ADMIN 页面注入 anti-bot challenge（超管也注入以便页面脚本无条件可用，但守卫不拦超管）。
+ * 向已登录用户页面注入 anti-bot challenge（超管也注入以便页面脚本可用，但守卫不拦超管）。
  */
 @ControllerAdvice
 public class AntiBotModelAdvice {
@@ -31,7 +31,7 @@ public class AntiBotModelAdvice {
 
     @ModelAttribute("antiBotChallenge")
     public Map<String, Object> antiBotChallenge(HttpServletRequest request) {
-        if (!properties.isEnabled() || !isAdminLike()) {
+        if (!properties.isEnabled() || !isAuthenticatedUser()) {
             return null;
         }
         // 仅 HTML 页面 GET 注入，避免 REST/写请求空耗 nonce
@@ -50,19 +50,20 @@ public class AntiBotModelAdvice {
         return challengeService.issueChallenge(session.getId());
     }
 
-    private static boolean isAdminLike() {
+    private static boolean isAuthenticatedUser() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null) {
+        if (auth == null || !auth.isAuthenticated()) {
+            return false;
+        }
+        Object principal = auth.getPrincipal();
+        if (principal == null || (principal instanceof String s && "anonymousUser".equals(s))) {
             return false;
         }
         for (GrantedAuthority a : auth.getAuthorities()) {
-            if (a == null || a.getAuthority() == null) {
-                continue;
-            }
-            if ("ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_SUPER_ADMIN".equals(a.getAuthority())) {
-                return true;
+            if (a != null && "ROLE_ANONYMOUS".equals(a.getAuthority())) {
+                return false;
             }
         }
-        return false;
+        return true;
     }
 }
