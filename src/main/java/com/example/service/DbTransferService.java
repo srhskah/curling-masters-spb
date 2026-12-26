@@ -16,7 +16,11 @@ public interface DbTransferService {
     enum ExportMode {
         SCHEMA("仅表结构"),
         DATA("仅数据"),
-        FULL("表结构+数据");
+        /** 仅数据，不含会话表与 Flyway 历史（业务快照） */
+        DATA_SNAPSHOT("仅数据·业务快照"),
+        FULL("表结构+数据"),
+        /** 全表+数据，不含会话表与 Flyway 历史（业务快照） */
+        FULL_SNAPSHOT("全表·业务快照");
 
         private final String label;
 
@@ -26,6 +30,19 @@ public interface DbTransferService {
 
         public String getLabel() {
             return label;
+        }
+
+        public boolean includesSchema() {
+            return this == SCHEMA || this == FULL || this == FULL_SNAPSHOT;
+        }
+
+        public boolean includesData() {
+            return this == DATA || this == DATA_SNAPSHOT || this == FULL || this == FULL_SNAPSHOT;
+        }
+
+        /** 是否排除 SPRING_SESSION* 与 flyway_schema_history */
+        public boolean isBusinessSnapshot() {
+            return this == DATA_SNAPSHOT || this == FULL_SNAPSHOT;
         }
 
         public static ExportMode from(String raw) {

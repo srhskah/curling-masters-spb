@@ -282,11 +282,14 @@
                 <div class="border rounded-3 p-3 h-100">
                     <h6 class="mb-2"><i class="bi bi-download"></i> 导出</h6>
                     <label class="form-label" for="dbExportMode">导出内容</label>
-                    <select class="form-select mb-3" id="dbExportMode">
+                    <select class="form-select mb-2" id="dbExportMode">
                         <option value="SCHEMA">仅数据库表结构</option>
                         <option value="DATA">仅数据</option>
+                        <option value="DATA_SNAPSHOT">仅数据 · 业务快照</option>
                         <option value="FULL" selected>全表结构 + 数据</option>
+                        <option value="FULL_SNAPSHOT">全表结构 + 数据 · 业务快照</option>
                     </select>
+                    <p class="form-text mb-3">「业务快照」不含会话表与迁移元数据：SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、flyway_schema_history。</p>
                     <button type="button" class="btn btn-outline-primary" id="dbExportBtn">
                         <i class="bi bi-file-earmark-arrow-down"></i> 一键导出
                     </button>

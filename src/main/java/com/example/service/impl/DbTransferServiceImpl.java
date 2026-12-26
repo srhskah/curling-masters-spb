@@ -60,6 +60,13 @@ public class DbTransferServiceImpl implements DbTransferService {
     private static final Pattern INSERT_INTO = Pattern.compile("(?i)^(\\s*INSERT\\s+)(INTO\\b)");
     private static final Pattern REPLACE_INTO = Pattern.compile("(?i)^(\\s*)REPLACE(\\s+INTO\\b)");
 
+    /** 业务快照导出时排除：会话与迁移元数据表 */
+    private static final java.util.Set<String> SNAPSHOT_EXCLUDED_TABLES = java.util.Set.of(
+            "SPRING_SESSION",
+            "SPRING_SESSION_ATTRIBUTES",
+            "FLYWAY_SCHEMA_HISTORY"
+    );
+
     private final DataSource dataSource;
     private final JdbcTemplate jdbcTemplate;
     private final DbTransferAuditMapper auditMapper;
@@ -100,21 +107,24 @@ public class DbTransferServiceImpl implements DbTransferService {
             String ts = LocalDateTime.now().format(TS);
             filename = "curling_masters_" + mode.name().toLowerCase(Locale.ROOT) + "_" + ts + ".sql";
             temp = Files.createTempFile("db-export-", ".sql");
-            tables = listBaseTables(dbName);
+            tables = listBaseTables(dbName, mode.isBusinessSnapshot());
 
             try (BufferedWriter w = new BufferedWriter(
                     new OutputStreamWriter(Files.newOutputStream(temp), StandardCharsets.UTF_8))) {
                 w.write("-- Curling Masters DB export\n");
                 w.write("-- mode=" + mode.name() + " database=" + dbName + " at=" + ts + "\n");
                 w.write("-- operator=" + nullToEmpty(operator.getUsername()) + "\n");
+                if (mode.isBusinessSnapshot()) {
+                    w.write("-- business-snapshot: exclude SPRING_SESSION, SPRING_SESSION_ATTRIBUTES, flyway_schema_history\n");
+                }
                 w.write("SET NAMES utf8mb4;\n");
                 w.write("SET FOREIGN_KEY_CHECKS=0;\n\n");
 
                 for (String table : tables) {
-                    if (mode == ExportMode.SCHEMA || mode == ExportMode.FULL) {
+                    if (mode.includesSchema()) {
                         writeSchema(w, table);
                     }
-                    if (mode == ExportMode.DATA || mode == ExportMode.FULL) {
+                    if (mode.includesData()) {
                         writeData(w, table);
                     }
                 }
@@ -543,7 +553,7 @@ public class DbTransferServiceImpl implements DbTransferService {
         return sb.toString();
     }
 
-    private List<String> listBaseTables(String dbName) throws Exception {
+    private List<String> listBaseTables(String dbName, boolean businessSnapshot) throws Exception {
         List<String> tables = new ArrayList<>();
         Connection conn = DataSourceUtils.getConnection(dataSource);
         try {
@@ -551,9 +561,13 @@ public class DbTransferServiceImpl implements DbTransferService {
             try (ResultSet rs = meta.getTables(dbName, null, "%", new String[]{"TABLE"})) {
                 while (rs.next()) {
                     String name = rs.getString("TABLE_NAME");
-                    if (name != null && !name.isBlank()) {
-                        tables.add(name);
+                    if (name == null || name.isBlank()) {
+                        continue;
                     }
+                    if (businessSnapshot && SNAPSHOT_EXCLUDED_TABLES.contains(name.toUpperCase(Locale.ROOT))) {
+                        continue;
+                    }
+                    tables.add(name);
                 }
             }
         } finally {
