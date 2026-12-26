@@ -4,6 +4,7 @@ import com.example.entity.Season;
 import com.example.entity.Series;
 import com.example.entity.TournamentCompetitionConfig;
 import com.example.entity.TournamentLevel;
+import com.example.service.DbTransferService;
 import com.example.service.ITournamentLevelService;
 import com.example.service.MailSettingsService;
 import com.example.service.RankingPriorityService;
@@ -39,19 +40,22 @@ public class AdminConsoleController {
     private final SystemConfigService systemConfigService;
     private final ITournamentLevelService tournamentLevelService;
     private final MailSettingsService mailSettingsService;
+    private final DbTransferService dbTransferService;
 
     public AdminConsoleController(RankingPriorityService rankingPriorityService,
                                   SeriesService seriesService,
                                   SeasonService seasonService,
                                   SystemConfigService systemConfigService,
                                   ITournamentLevelService tournamentLevelService,
-                                  MailSettingsService mailSettingsService) {
+                                  MailSettingsService mailSettingsService,
+                                  DbTransferService dbTransferService) {
         this.rankingPriorityService = rankingPriorityService;
         this.seriesService = seriesService;
         this.seasonService = seasonService;
         this.systemConfigService = systemConfigService;
         this.tournamentLevelService = tournamentLevelService;
         this.mailSettingsService = mailSettingsService;
+        this.dbTransferService = dbTransferService;
     }
 
     @GetMapping("/console")
@@ -83,6 +87,7 @@ public class AdminConsoleController {
             fallback.put("source", "environment");
             model.addAttribute("mailSettings", fallback);
         }
+        model.addAttribute("dbTransferAudits", dbTransferService.listRecentAudits(30));
         return "admin-console";
     }
 

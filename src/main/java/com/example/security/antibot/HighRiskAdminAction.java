@@ -8,5 +8,7 @@ public enum HighRiskAdminAction {
     DELETE_USER,
     ELEVATE_OR_EDIT_ROLE,
     RESET_USER_PASSWORD,
-    DELETE_NOTIFICATION
+    DELETE_NOTIFICATION,
+    /** 总控台一键导入数据库 */
+    DB_IMPORT
 }

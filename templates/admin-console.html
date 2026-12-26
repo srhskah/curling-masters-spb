@@ -10,7 +10,7 @@
 <div class="container mt-4 mb-5">
     <div class="mb-3">
         <h3 class="mb-1"><i class="bi bi-sliders2-vertical"></i> 总控台</h3>
-        <p class="text-muted mb-0 small">集中管理系统级默认策略：排名参考优先级、赛事等级小组赛平局默认、赛制规则默认值与邮件服务器（超管）。</p>
+        <p class="text-muted mb-0 small">集中管理系统级默认策略：排名参考优先级、赛事等级小组赛平局默认、赛制规则默认值、邮件服务器（超管）与数据库一键导入/导出。</p>
     </div>
 
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
@@ -264,6 +264,111 @@
         </div>
     </div>
 
+    <div class="border rounded-3 bg-white p-3 p-md-4 mb-4" id="db-transfer">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+            <div>
+                <h5 class="mb-1"><i class="bi bi-database-down"></i> 一键导入 / 导出数据库</h5>
+                <p class="text-muted mb-0 small">
+                    导出文件名含时间戳。导入须电子签名并写入审计。
+                    <span th:if="${#authentication.principal.role == 1}">普通管理员可导出全库；导入仅限「不破坏表结构 · 仅新增」。</span>
+                    <span th:if="${#authentication.principal.role == 0}">超级管理员可覆盖导入数据，或全库覆盖（新建表+数据）。</span>
+                </p>
+            </div>
+        </div>
+        <div id="dbTransferAlert" class="alert d-none" role="alert"></div>
+
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <div class="border rounded-3 p-3 h-100">
+                    <h6 class="mb-2"><i class="bi bi-download"></i> 导出</h6>
+                    <label class="form-label" for="dbExportMode">导出内容</label>
+                    <select class="form-select mb-3" id="dbExportMode">
+                        <option value="SCHEMA">仅数据库表结构</option>
+                        <option value="DATA">仅数据</option>
+                        <option value="FULL" selected>全表结构 + 数据</option>
+                    </select>
+                    <button type="button" class="btn btn-outline-primary" id="dbExportBtn">
+                        <i class="bi bi-file-earmark-arrow-down"></i> 一键导出
+                    </button>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="border rounded-3 p-3 h-100">
+                    <h6 class="mb-2"><i class="bi bi-upload"></i> 导入</h6>
+                    <label class="form-label" for="dbImportMode">导入方式</label>
+                    <select class="form-select mb-2" id="dbImportMode">
+                        <option value="DATA_INSERT_ONLY" selected>不破坏表结构 · 仅新增（不覆盖）</option>
+                        <option value="DATA_OVERWRITE"
+                                th:if="${#authentication.principal.role == 0}">不破坏表结构 · 覆盖导入</option>
+                        <option value="FULL_REPLACE"
+                                th:if="${#authentication.principal.role == 0}">一键导入全库（覆盖/新建表+数据）</option>
+                    </select>
+                    <label class="form-label" for="dbImportFile">SQL 文件</label>
+                    <input type="file" class="form-control mb-2" id="dbImportFile" accept=".sql,.txt,text/plain,application/sql">
+                    <input type="hidden" id="dbImportSignature" name="signature" value=""/>
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm"
+                                onclick="openSignatureModal(document.getElementById('dbImportSignature'))">手写电子签名</button>
+                        <span class="small text-muted" data-sig-hint id="dbImportSigHint">未签名（导入必填）</span>
+                    </div>
+                    <img data-sig-preview id="dbImportSigPreview" class="d-none mb-2 border rounded" alt="签名预览" style="max-height:72px;background:#fff;"/>
+                    <button type="button" class="btn btn-warning" id="dbImportBtn">
+                        <i class="bi bi-file-earmark-arrow-up"></i> 一键导入
+                    </button>
+                    <p class="form-text mb-0 mt-2">全库覆盖会执行 DROP/CREATE，请先导出备份。导入过程可能较久，请勿关闭页面。</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-3">
+            <h6 class="mb-2">最近操作记录</h6>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                    <tr>
+                        <th>时间</th>
+                        <th>方向</th>
+                        <th>模式</th>
+                        <th>文件</th>
+                        <th>操作人</th>
+                        <th>状态</th>
+                        <th>摘要</th>
+                        <th>签名</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${dbTransferAudits == null or #lists.isEmpty(dbTransferAudits)}">
+                        <td colspan="8" class="text-muted text-center">暂无记录</td>
+                    </tr>
+                    <tr th:each="a : ${dbTransferAudits}">
+                        <td class="small" th:text="${a.createdAt != null ? #temporals.format(a.createdAt, 'yyyy-MM-dd HH:mm:ss') : '-'}">-</td>
+                        <td>
+                            <span th:if="${a.direction == 'EXPORT'}" class="badge bg-info">导出</span>
+                            <span th:if="${a.direction == 'IMPORT'}" class="badge bg-warning text-dark">导入</span>
+                        </td>
+                        <td class="small" th:text="${a.modeCode}">-</td>
+                        <td class="small">
+                            <span th:text="${a.filename}">-</span>
+                            <span class="text-muted" th:if="${a.fileSize != null}"
+                                  th:text="' (' + ${a.fileSize} + ' B)'"></span>
+                        </td>
+                        <td class="small" th:text="${a.operatorUsername}">-</td>
+                        <td>
+                            <span th:if="${a.status == 'SUCCESS'}" class="badge bg-success">成功</span>
+                            <span th:if="${a.status != 'SUCCESS'}" class="badge bg-danger" th:text="${a.status}">失败</span>
+                        </td>
+                        <td class="small text-muted" th:text="${a.message}">-</td>
+                        <td>
+                            <span th:if="${a.signature != null and !#strings.isEmpty(a.signature)}" class="badge bg-secondary">已签</span>
+                            <span th:unless="${a.signature != null and !#strings.isEmpty(a.signature)}" class="text-muted">—</span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <div class="border rounded-3 bg-white p-3 p-md-4"
          id="competition-rule-defaults"
          th:if="${#authorization.expression('hasRole(''ROLE_SUPER_ADMIN'')')}">
@@ -340,7 +445,9 @@
 </style>
 <!-- 页脚 -->
 <div th:replace="~{fragments :: footer}"></div>
+<div th:replace="~{fragments :: signature-modal}"></div>
 <script src="/js/bootstrap.bundle.min.js"></script>
+<script th:src="@{/js/signature-pad.js?v=4}"></script>
 <th:block th:replace="~{fragments :: anti-bot-script}"></th:block>
 <script th:src="@{/js/Sortable.min.js}"></script>
 <script th:inline="javascript">
@@ -607,6 +714,141 @@
                 showMailAlert(false, '清除失败：' + (e && e.message ? e.message : e));
             } finally {
                 clearMailBtn.disabled = false;
+            }
+        });
+    }
+
+    const dbAlert = document.getElementById('dbTransferAlert');
+    const dbExportBtn = document.getElementById('dbExportBtn');
+    const dbImportBtn = document.getElementById('dbImportBtn');
+
+    function showDbAlert(ok, msg) {
+        if (!dbAlert) return;
+        dbAlert.classList.remove('d-none', 'alert-success', 'alert-danger');
+        dbAlert.classList.add(ok ? 'alert-success' : 'alert-danger');
+        dbAlert.textContent = msg;
+    }
+
+    function formCsrfHeaders() {
+        const headers = {};
+        if (csrfToken) headers[csrfHeader] = csrfToken;
+        const xsrf = document.cookie.split(';').map(s => s.trim()).find(s => s.startsWith('XSRF-TOKEN='));
+        if (xsrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf.substring('XSRF-TOKEN='.length));
+        return headers;
+    }
+
+    function parseFilenameFromDisposition(cd) {
+        if (!cd) return null;
+        const m = /filename\*?=(?:UTF-8''|")?([^\";]+)/i.exec(cd);
+        if (!m) return null;
+        try {
+            return decodeURIComponent(m[1].replace(/"/g, '').trim());
+        } catch (_) {
+            return m[1].replace(/"/g, '').trim();
+        }
+    }
+
+    if (dbExportBtn) {
+        dbExportBtn.addEventListener('click', async () => {
+            const mode = document.getElementById('dbExportMode').value;
+            if (!confirm('确认导出当前数据库？（模式：' + mode + '）')) return;
+            dbExportBtn.disabled = true;
+            showDbAlert(true, '正在导出，请稍候…');
+            try {
+                const fd = new FormData();
+                fd.append('mode', mode);
+                const res = await fetch('/ops/console/db/export', {
+                    method: 'POST',
+                    headers: formCsrfHeaders(),
+                    credentials: 'same-origin',
+                    body: fd
+                });
+                const ct = (res.headers.get('Content-Type') || '').toLowerCase();
+                const isFile = res.ok && (ct.includes('octet-stream')
+                    || ct.includes('application/sql')
+                    || !!res.headers.get('Content-Disposition'));
+                if (!isFile) {
+                    let msg = '导出失败';
+                    try {
+                        const data = await res.json();
+                        msg = data.message || data.detail || data.title || msg;
+                    } catch (_) {
+                        try {
+                            const text = await res.text();
+                            if (text) msg = text.slice(0, 300);
+                        } catch (__) { /* ignore */ }
+                    }
+                    showDbAlert(false, msg);
+                    return;
+                }
+                const blob = await res.blob();
+                const filename = res.headers.get('X-Export-Filename')
+                    || parseFilenameFromDisposition(res.headers.get('Content-Disposition'))
+                    || ('curling_masters_' + mode.toLowerCase() + '.sql');
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                showDbAlert(true, '导出成功：' + filename);
+                setTimeout(() => location.reload(), 800);
+            } catch (e) {
+                showDbAlert(false, '导出失败：' + (e && e.message ? e.message : e));
+            } finally {
+                dbExportBtn.disabled = false;
+            }
+        });
+    }
+
+    if (dbImportBtn) {
+        dbImportBtn.addEventListener('click', async () => {
+            const mode = document.getElementById('dbImportMode').value;
+            const fileInput = document.getElementById('dbImportFile');
+            const file = fileInput && fileInput.files && fileInput.files[0];
+            const signature = (document.getElementById('dbImportSignature').value
+                || window.__cmSharedSignatureData || '').trim();
+            if (!file) {
+                showDbAlert(false, '请选择要导入的 SQL 文件');
+                return;
+            }
+            if (!signature) {
+                showDbAlert(false, '导入须先完成电子签名验收');
+                return;
+            }
+            const danger = mode === 'FULL_REPLACE' || mode === 'DATA_OVERWRITE';
+            const tip = danger
+                ? ('确认执行「' + mode + '」导入？此操作可能覆盖现有数据，且不可自动回滚。')
+                : ('确认以「仅新增」方式导入？已存在主键的行将被跳过。');
+            if (!confirm(tip)) return;
+
+            dbImportBtn.disabled = true;
+            showDbAlert(true, '正在导入，请稍候…');
+            try {
+                const fd = new FormData();
+                fd.append('mode', mode);
+                fd.append('file', file);
+                fd.append('signature', signature);
+                const res = await fetch('/ops/console/db/import', {
+                    method: 'POST',
+                    headers: formCsrfHeaders(),
+                    credentials: 'same-origin',
+                    body: fd
+                });
+                let data = {};
+                try {
+                    data = await res.json();
+                } catch (_) {
+                    throw new Error(res.ok ? '响应解析失败' : ('HTTP ' + res.status));
+                }
+                showDbAlert(!!data.success, data.message || (data.success ? '导入完成' : '导入失败'));
+                if (data.success) setTimeout(() => location.reload(), 1000);
+            } catch (e) {
+                showDbAlert(false, '导入失败：' + (e && e.message ? e.message : e));
+            } finally {
+                dbImportBtn.disabled = false;
             }
         });
     }
