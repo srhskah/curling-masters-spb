@@ -89,5 +89,9 @@ public interface DbTransferService {
 
     List<DbTransferAudit> listRecentAudits(int limit);
 
-    Resource resolveExportResource(String tempToken);
+    /**
+     * 凭一次性令牌取出导出文件；返回后令牌失效。
+     * Map 含 resource({@link Resource})、filename、fileSize。
+     */
+    Map<String, Object> takeExportFile(String tempToken);
 }

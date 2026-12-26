@@ -71,7 +71,8 @@ public class DbTransferServiceImpl implements DbTransferService {
     private final JdbcTemplate jdbcTemplate;
     private final DbTransferAuditMapper auditMapper;
     private final ObjectMapper objectMapper;
-    private final ConcurrentHashMap<String, Path> exportTemps = new ConcurrentHashMap<>();
+    /** token → 待下载导出文件（一次性） */
+    private final ConcurrentHashMap<String, ExportTemp> exportTemps = new ConcurrentHashMap<>();
 
     @Value("${app.db-transfer.max-upload-bytes:536870912}")
     private long maxUploadBytes;
@@ -134,7 +135,7 @@ public class DbTransferServiceImpl implements DbTransferService {
             size = Files.size(temp);
             sha = sha256OfFile(temp);
             String token = UUID.randomUUID().toString().replace("-", "");
-            exportTemps.put(token, temp);
+            exportTemps.put(token, new ExportTemp(temp, filename, size));
 
             saveAudit(operator, "EXPORT", mode.name(), filename, size, sha, null,
                     "SUCCESS", "导出成功：" + mode.getLabel(),
@@ -164,20 +165,33 @@ public class DbTransferServiceImpl implements DbTransferService {
     }
 
     @Override
-    public Resource resolveExportResource(String tempToken) {
+    public Map<String, Object> takeExportFile(String tempToken) {
         if (tempToken == null || tempToken.isBlank()) {
             throw new IllegalArgumentException("缺少导出令牌");
         }
-        Path path = exportTemps.remove(tempToken.trim());
-        if (path == null || !Files.isRegularFile(path)) {
+        ExportTemp held = exportTemps.remove(tempToken.trim());
+        if (held == null || held.path == null || !Files.isRegularFile(held.path)) {
+            if (held != null && held.path != null) {
+                try {
+                    Files.deleteIfExists(held.path);
+                } catch (IOException ignored) {
+                    // ignore
+                }
+            }
             throw new IllegalArgumentException("导出文件不存在或已过期，请重新导出");
         }
-        return new FileSystemResource(path.toFile()) {
+        Resource resource = new FileSystemResource(held.path.toFile()) {
             @Override
             public String getFilename() {
-                return path.getFileName().toString();
+                return held.filename;
             }
         };
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("resource", resource);
+        out.put("filename", held.filename);
+        out.put("fileSize", held.size);
+        out.put("path", held.path);
+        return out;
     }
 
     @Override
@@ -641,5 +655,17 @@ public class DbTransferServiceImpl implements DbTransferService {
         int failed;
         int skipped;
         final List<String> errors = new ArrayList<>();
+    }
+
+    private static final class ExportTemp {
+        final Path path;
+        final String filename;
+        final long size;
+
+        ExportTemp(Path path, String filename, long size) {
+            this.path = path;
+            this.filename = filename;
+            this.size = size;
+        }
     }
 }

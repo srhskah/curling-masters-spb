@@ -392,6 +392,14 @@
     }
 
     async function parseAntiBotError(res) {
+        // 成功/非 JSON 响应（如文件下载）切勿 clone().json()，大文件会拖垮内存且干扰后续读取
+        const ct = (res.headers.get('Content-Type') || '').toLowerCase();
+        if (res.ok && !ct.includes('json')) {
+            return {};
+        }
+        if (!ct.includes('json') && res.status !== 403 && res.status !== 429) {
+            return { message: 'HTTP ' + res.status };
+        }
         try {
             const data = await res.clone().json();
             return data || {};

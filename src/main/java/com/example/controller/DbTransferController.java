@@ -57,23 +57,59 @@ public class DbTransferController {
     }
 
     /**
-     * 成功时直接下发文件流。使用 InputStreamResource + octet-stream，
-     * 避免 StreamingResponseBody + application/sql 触发 No converter 导致导出失败。
+     * 第一步：生成导出文件，返回 JSON（含一次性 tempToken）。
+     * 远端网关对 POST 直接下发附件常不稳定；改为再走 GET /export/download。
      */
     @PostMapping("/export")
-    public ResponseEntity<Resource> export(@RequestParam("mode") String mode) {
+    @ResponseBody
+    public Map<String, Object> export(@RequestParam("mode") String mode) {
+        Map<String, Object> result = new HashMap<>();
+        User user = currentUser();
+        if (user == null) {
+            result.put("success", false);
+            result.put("message", "请先登录");
+            return result;
+        }
+        try {
+            ExportMode exportMode = ExportMode.from(mode);
+            Map<String, Object> meta = dbTransferService.exportDatabase(exportMode, user);
+            result.put("success", true);
+            result.put("message", "导出已生成，即将开始下载");
+            result.put("filename", meta.get("filename"));
+            result.put("fileSize", meta.get("fileSize"));
+            result.put("sha256", meta.get("sha256"));
+            result.put("tempToken", meta.get("tempToken"));
+            result.put("downloadUrl", "/ops/console/db/export/download?token=" + meta.get("tempToken"));
+            return result;
+        } catch (SecurityException e) {
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            return result;
+        } catch (IllegalArgumentException e) {
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            return result;
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", "导出失败：" + e.getMessage());
+            return result;
+        }
+    }
+
+    /**
+     * 第二步：凭一次性令牌下载（GET，浏览器原生附件下载，兼容远端网关）。
+     */
+    @GetMapping("/export/download")
+    public ResponseEntity<Resource> downloadExport(@RequestParam("token") String token) {
         User user = currentUser();
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
         }
         try {
-            ExportMode exportMode = ExportMode.from(mode);
-            Map<String, Object> meta = dbTransferService.exportDatabase(exportMode, user);
-            String token = String.valueOf(meta.get("tempToken"));
-            String filename = String.valueOf(meta.get("filename"));
-            Resource fileResource = dbTransferService.resolveExportResource(token);
-            Path path = fileResource.getFile().toPath();
-            long size = Files.size(path);
+            Map<String, Object> held = dbTransferService.takeExportFile(token);
+            Path path = (Path) held.get("path");
+            String filename = String.valueOf(held.get("filename"));
+            long size = held.get("fileSize") instanceof Number n ? n.longValue() : Files.size(path);
 
             InputStream raw = Files.newInputStream(path);
             InputStream deleting = new FilterInputStream(raw) {
@@ -90,10 +126,11 @@ public class DbTransferController {
                     }
                 }
             };
+            final String downloadName = filename;
             InputStreamResource body = new InputStreamResource(deleting) {
                 @Override
                 public String getFilename() {
-                    return filename;
+                    return downloadName;
                 }
 
                 @Override
@@ -103,21 +140,16 @@ public class DbTransferController {
             };
 
             return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
-                    .header("X-Export-Filename", filename)
-                    .header("X-Export-Sha256", String.valueOf(meta.get("sha256")))
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"" + downloadName + "\"; filename*=UTF-8''" + downloadName)
                     .contentType(MediaType.APPLICATION_OCTET_STREAM)
                     .contentLength(size)
                     .body(body);
-        } catch (ResponseStatusException e) {
-            throw e;
-        } catch (SecurityException e) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                    "导出失败：" + e.getMessage(), e);
+                    "下载失败：" + e.getMessage(), e);
         }
     }
 
